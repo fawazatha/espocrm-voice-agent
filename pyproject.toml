@@ -1,0 +1,30 @@
+[project]
+name = "cedric"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.22.0",
+    "pipecat-ai[deepgram,elevenlabs,silero,typesafe]>=1.18.0",
+    "playwright>=1.66.0",
+    "pydantic>=2.14.4",
+    "python-dotenv>=1.2.4",
+    "typer>=0.29.4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]
+
+[tool.pytest.ini_options]
+# One browser is shared by every test in a module, so tests and fixtures
+# share the module's event loop
+asyncio_default_fixture_loop_scope = "module"
+asyncio_default_test_loop_scope = "module"
+markers = [
+    "live: talks to the public EspoCRM demo over the network",
+    "llm: calls Claude through OpenRouter, so it costs a little per run",
+]

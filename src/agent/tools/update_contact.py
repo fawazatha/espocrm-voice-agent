@@ -1,0 +1,62 @@
+from datetime import date
+
+from pydantic import Field
+
+from src.agent.tools.context import StrictInput
+from src.agent.tools.context import ToolContext
+from src.agent.tools.context import ToolSpec
+from src.agent.tools.form_report import FormReport
+from src.agent.tools.form_report import report_form
+from src.agent.tools.open_form import ensure_form
+from src.espocrm.contact_form import fill_fields
+from src.espocrm.models import DATE_FORMAT
+
+
+class ContactFieldsInput(StrictInput):
+    first_name: str | None = Field(description="Given name.")
+    last_name: str | None = Field(description="Family name. The only field EspoCRM requires.")
+    email: str | None = Field(description="A full email address, written the way it is typed, not the way it is spoken.")
+    phone: str | None = Field(description="Phone number as digits, with a leading + and country code when given.")
+    street: str | None
+    city: str | None
+    state: str | None = Field(description="State or province.")
+    postal_code: str | None
+    country: str | None
+    description: str | None = Field(description="Free-text notes about the contact.")
+    birthday: date | None = Field(description="Date of birth. The form has its own field for it.")
+
+
+def form_value(value: str | date) -> str:
+    """
+    Dates arrive as real dates, so day and month can never be swapped, and
+    are written the way the demo's date field reads them
+    """
+    if isinstance(value, date):
+        return value.strftime(DATE_FORMAT)
+
+    return value.strip()
+
+
+async def update_contact(context: ToolContext, fields: ContactFieldsInput) -> FormReport:
+    changes = {
+        name: form_value(value)
+        for name, value in fields.model_dump().items()
+        if value is not None
+    }
+    context.state.draft.values.update(changes)
+    restored = await ensure_form(context)
+    if changes and not restored:
+        await fill_fields(context.session, changes)
+
+    return await report_form(context)
+
+
+UPDATE_CONTACT = ToolSpec(
+    description=(
+        "Write contact details into the open contact form, opening a new one if none is open. "
+        "Give only the fields the user just stated or corrected. Null leaves a field unchanged, "
+        "an empty string clears it."
+    ),
+    input_model=ContactFieldsInput,
+    handler=update_contact,
+)

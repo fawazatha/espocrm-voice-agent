@@ -1,0 +1,37 @@
+# Jot: Engineering & Design Governance (`.agents/`)
+
+Jot is a voice agent that creates contacts in the EspoCRM demo while the caller watches. Python runs the call (Pipecat, Playwright, Claude through OpenRouter). The web page in `web/` is where people talk to it and see the CRM live. "Jot" is a working name.
+
+Before editing UI, adding features, or refactoring modules in this repository, read and follow every document under `.agents/`:
+
+1. **Foundations & Primitive Boundary:** [`.agents/FOUNDATIONS.md`](.agents/FOUNDATIONS.md)
+2. **Code Standards & Architecture Rules:** [`.agents/rules/code-standards.md`](.agents/rules/code-standards.md)
+3. **Brand Identity (Contact Card):** [`.agents/skills/brand-guidelines/SKILL.md`](.agents/skills/brand-guidelines/SKILL.md)
+
+Python work needs only the second. Anything a person sees or reads needs all three.
+
+## Non-Negotiable Rules
+
+- **Never show more than is true.** A detail is in ink only after it was read back from the CRM form, and "Saved" appears only with a real record behind it. The page shows what the server reports and never guesses ahead.
+- **Nothing is saved without a yes.** The read-back, the caller's yes and the last check before the click stay in place in every change.
+- **The caller can always interrupt.** New work stops between browser steps, never halfway through a click.
+- **Foundations first.** Type, colour, spacing and reusable controls live in `web/src/foundations/`. Feature views compose from them and never write raw Tailwind type, colours or hex values.
+- **Callers' audio is not kept.** `mip_opt_out=True` stays on every Deepgram connection, and the hosted page records no audio.
+- **Keys stay on the server.** The page talks only to our own server. Never commit `.env` or print a key.
+- **Prompts hold general rules.** Do not add a prompt rule built around one logged call. Fix the cause in code, or measure first.
+- **Package managers:** `uv` for Python, `pnpm` for `web/`.
+
+## Commands
+
+| Need | Command |
+| :--- | :--- |
+| Talk to it from the terminal | `uv run python -m src.cli` |
+| All Python tests (about 5 minutes, uses the live demo and paid models) | `uv run pytest tests` |
+| Tests that need no network | `uv run pytest tests/test_voice_loop.py tests/test_flux_stt.py` |
+
+Frontend commands go here once `web/` exists.
+
+## Where to look
+
+- How the EspoCRM pages behave, with selectors: [`docs/ESPOCRM_MAP.md`](docs/ESPOCRM_MAP.md)
+- The original plan, older than the current code in places: [`docs/PLAN.md`](docs/PLAN.md)
