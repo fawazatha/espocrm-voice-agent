@@ -36,7 +36,32 @@ RECORD_COMMAND = [
 ]
 
 
-class MicSource(FrameProcessor):
+class AudioSource(FrameProcessor):
+    """
+    Where the caller's voice enters the call. The terminal reads this
+    machine's microphone, and the web page sends the visitor's.
+    """
+
+    def __init__(self):
+        super().__init__()
+        # Kept so latencies can be measured from the last loud moment,
+        # the closest thing a live mic has to "speech ended"
+        self.last_speech_at: float | None = None
+
+    async def hear(self, chunk: bytes) -> None:
+        if chunk_peak(chunk) >= SPEECH_PEAK:
+            self.last_speech_at = time.perf_counter()
+
+        await self.push_frame(
+            InputAudioRawFrame(
+                audio=chunk,
+                sample_rate=SAMPLE_RATE,
+                num_channels=1,
+            )
+        )
+
+
+class MicSource(AudioSource):
     """
     PortAudio is not installed on this machine, so the microphone is read
     through PipeWire's recorder as raw 16 kHz mono PCM on its stdout
@@ -53,7 +78,6 @@ class MicSource(FrameProcessor):
         self._task = None
         self._record_path = record_path
         self._recording: wave.Wave_write | None = None
-        self.last_speech_at: float | None = None
 
     async def process_frame(self, frame: Frame, direction: FrameDirection):
         await super().process_frame(frame, direction)
@@ -85,21 +109,10 @@ class MicSource(FrameProcessor):
                 LOGGER.warning("[Mic] recorder stopped")
                 return
 
-            # Kept so latencies can be measured from the last loud moment,
-            # the closest thing a live mic has to "speech ended"
-            if chunk_peak(chunk) >= SPEECH_PEAK:
-                self.last_speech_at = time.perf_counter()
-
             if self._recording is not None:
                 self._recording.writeframes(chunk)
 
-            await self.push_frame(
-                InputAudioRawFrame(
-                    audio=chunk,
-                    sample_rate=SAMPLE_RATE,
-                    num_channels=1,
-                )
-            )
+            await self.hear(chunk)
 
     async def _stop(self):
         if self._process is not None and self._process.returncode is None:

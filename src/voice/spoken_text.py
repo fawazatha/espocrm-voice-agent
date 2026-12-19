@@ -18,6 +18,19 @@ HALF_SPOKEN_NAME_PART = re.compile(r"(?<!\S)[\w.+-]*\w[._+-][\w.+-]*(?= at [\w-]
 SPACES = re.compile(r"\s{2,}")
 
 
+def normalized(transcript: str) -> str:
+    """
+    The punctuation of a sentence can change while it is still being said,
+    so transcripts are compared on their words only
+    """
+    words = "".join(
+        character.lower()
+        for character in transcript
+        if character.isalnum() or character.isspace()
+    )
+    return " ".join(words.split())
+
+
 def symbol_word(match: re.Match) -> str:
     return f" {SYMBOL_WORDS[match.group()]} "
 

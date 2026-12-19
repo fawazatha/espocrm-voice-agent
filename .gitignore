@@ -13,3 +13,6 @@ wheels/
 .env
 logs/
 samples/
+
+# Web page packages
+node_modules/

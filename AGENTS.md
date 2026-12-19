@@ -6,17 +6,17 @@ Before editing UI, adding features, or refactoring modules in this repository, r
 
 1. **Foundations & Primitive Boundary:** [`.agents/FOUNDATIONS.md`](.agents/FOUNDATIONS.md)
 2. **Code Standards & Architecture Rules:** [`.agents/rules/code-standards.md`](.agents/rules/code-standards.md)
-3. **Brand Identity (Contact Card):** [`.agents/skills/brand-guidelines/SKILL.md`](.agents/skills/brand-guidelines/SKILL.md)
+3. **Brand Identity:** [`.agents/skills/brand-guidelines/SKILL.md`](.agents/skills/brand-guidelines/SKILL.md)
 
 Python work needs only the second. Anything a person sees or reads needs all three.
 
 ## Non-Negotiable Rules
 
 - **Never show more than is true.** A detail is in ink only after it was read back from the CRM form, and "Saved" appears only with a real record behind it. The page shows what the server reports and never guesses ahead.
-- **Nothing is saved without a yes.** The read-back, the caller's yes and the last check before the click stay in place in every change.
+- **Nothing is saved without a yes.** The read-back, the caller's yes and the last check before the click stay in place in every change. A yes counts only as the answer to the latest read-back.
 - **The caller can always interrupt.** New work stops between browser steps, never halfway through a click.
 - **Foundations first.** Type, colour, spacing and reusable controls live in `web/src/foundations/`. Feature views compose from them and never write raw Tailwind type, colours or hex values.
-- **Callers' audio is not kept.** `mip_opt_out=True` stays on every Deepgram connection, and the hosted page records no audio.
+- **Callers' audio is not kept.** `mip_opt_out=True` stays on every Deepgram connection, and the hosted page records no audio. It does keep a text log, and the start screen says so.
 - **Keys stay on the server.** The page talks only to our own server. Never commit `.env` or print a key.
 - **Prompts hold general rules.** Do not add a prompt rule built around one logged call. Fix the cause in code, or measure first.
 - **Package managers:** `uv` for Python, `pnpm` for `web/`.
@@ -27,9 +27,13 @@ Python work needs only the second. Anything a person sees or reads needs all thr
 | :--- | :--- |
 | Talk to it from the terminal | `uv run python -m src.cli` |
 | All Python tests (about 5 minutes, uses the live demo and paid models) | `uv run pytest tests` |
-| Tests that need no network | `uv run pytest tests/test_voice_loop.py tests/test_flux_stt.py` |
+| Tests that need no network | `uv run pytest tests/test_voice_loop.py tests/test_flux_stt.py tests/test_card.py tests/test_web_audio.py tests/test_confirmation.py` |
+| Build the web page (from `web/`, after `pnpm install`) | `pnpm build` |
+| Serve the web page at http://localhost:8000 | `uv run uvicorn src.server.app:app` |
+| Type check and test the web code (from `web/`) | `pnpm typecheck && pnpm test` |
+| Whole calls through the page, keeping a picture of each screen | `WEB_SCREENSHOTS=some/folder uv run pytest tests/test_web_call.py` |
 
-Frontend commands go here once `web/` exists.
+There is no Vite. `web/build.mjs` runs esbuild and the Tailwind command line tool, and the Python server serves `web/dist/`.
 
 ## Where to look
 

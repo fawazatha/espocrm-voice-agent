@@ -1,0 +1,17 @@
+export const CALL_COPY = {
+  opening: "Opening EspoCRM. This can take a few seconds.",
+  viewLabel: "Live view of the CRM",
+  newContact: "New contact",
+  savedContact: "Contact",
+  saved: "Saved",
+  transcript: "Conversation",
+  caller: "You",
+  listening: "Listening",
+  muted: "Muted",
+  waiting: "Waiting",
+  message: "Message",
+  send: "Send",
+  mute: "Mute",
+  type: "Type",
+  end: "End call",
+};

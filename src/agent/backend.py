@@ -28,11 +28,12 @@ MAX_RETRIES = 1
 # The warm-up only opens the connection and the prompt cache, so its reply can be a word
 WARM_UP_MAX_TOKENS = 16
 
-# Sonnet 5.5's fastest setting: no thinking before it answers, only between
-# tool calls. OpenRouter passes these fields through unchanged.
+# Brief thinking before it acts. Without it Haiku once split a last name in
+# two. Sonnet 5.5 used {"type": "between_tools"} at medium effort, which
+# Haiku does not accept. OpenRouter passes these fields through unchanged.
 REQUEST_EXTRAS = {
-    "thinking": {"type": "between_tools"},
-    "output_config": {"effort": "medium"},
+    "thinking": {"type": "adaptive"},
+    "output_config": {"effort": "low"},
 }
 
 LOST_CONNECTION_REPLY = "Sorry, I lost my connection for a moment. Could you say that again?"
@@ -70,7 +71,7 @@ def spoken_text(content: list) -> str:
 
 class BackendAgent:
     """
-    Runs one user turn at a time through Sonnet and the browser tools.
+    Runs one user turn at a time through Claude and the browser tools.
     Only the text of the turn's last answer reaches the user. Text written
     before a tool call ran is the model's plan, and saying it aloud would
     report results that do not exist yet.
@@ -128,6 +129,18 @@ class BackendAgent:
             return
 
         self.messages.append({"role": "user", "content": user_text})
+
+    def let_old_confirmation_lapse(self) -> None:
+        """
+        A read-back is approved by the caller's answer to it, not by
+        something said later. A caller who answered "yes", then "wait", and
+        asks to save after that is asked again. A turn that was stopped does
+        not count as the answer, so "yes, yes please" still saves.
+        """
+        state = self.context.state
+        if state.confirmation is not None and state.confirmation.user_turn < state.user_turn:
+            state.confirmation = None
+            LOGGER.info("[Agent] the last read-back was not followed by a save, so it no longer counts")
 
     async def run_turn(self, user_text: str) -> TurnResult:
         started = time.perf_counter()
@@ -204,6 +217,9 @@ class BackendAgent:
         else:
             LOGGER.warning("[Agent] turn hit %d model calls", MAX_MODEL_CALLS_PER_TURN)
             result.reply = TOO_MANY_STEPS_REPLY
+
+        if not result.stopped:
+            self.let_old_confirmation_lapse()
 
         result.seconds = time.perf_counter() - started
         LOGGER.info(

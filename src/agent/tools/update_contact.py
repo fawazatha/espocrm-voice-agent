@@ -13,17 +13,19 @@ from src.espocrm.models import DATE_FORMAT
 
 
 class ContactFieldsInput(StrictInput):
-    first_name: str | None = Field(description="Given name.")
-    last_name: str | None = Field(description="Family name. The only field EspoCRM requires.")
-    email: str | None = Field(description="A full email address, written the way it is typed, not the way it is spoken.")
-    phone: str | None = Field(description="Phone number as digits, with a leading + and country code when given.")
-    street: str | None
-    city: str | None
-    state: str | None = Field(description="State or province.")
-    postal_code: str | None
-    country: str | None
-    description: str | None = Field(description="Free-text notes about the contact.")
-    birthday: date | None = Field(description="Date of birth. The form has its own field for it.")
+    # A field that is left out stays as it is. Haiku leaves out the ones the
+    # caller did not mention, and refusing that cost a retry each time.
+    first_name: str | None = Field(default=None, description="Given name.")
+    last_name: str | None = Field(default=None, description="Family name. The only field EspoCRM requires.")
+    email: str | None = Field(default=None, description="A full email address, written the way it is typed, not the way it is spoken.")
+    phone: str | None = Field(default=None, description="Phone number as digits, with a leading + and country code when given.")
+    street: str | None = None
+    city: str | None = None
+    state: str | None = Field(default=None, description="State or province.")
+    postal_code: str | None = None
+    country: str | None = None
+    description: str | None = Field(default=None, description="Free-text notes about the contact.")
+    birthday: date | None = Field(default=None, description="Date of birth. The form has its own field for it.")
 
 
 def form_value(value: str | date) -> str:

@@ -6,11 +6,14 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "anthropic>=2.22.0",
-    "pipecat-ai[deepgram,elevenlabs,silero,typesafe]>=1.18.0",
+    "fastapi>=0.168.3",
+    "pipecat-ai[deepgram,elevenlabs,silero]>=1.18.0",
     "playwright>=1.66.0",
     "pydantic>=2.14.4",
     "python-dotenv>=1.2.4",
     "typer>=0.29.4",
+    "uvicorn>=0.58.0",
+    "websockets>=17.4",
 ]
 
 [dependency-groups]
@@ -26,5 +29,5 @@ asyncio_default_fixture_loop_scope = "module"
 asyncio_default_test_loop_scope = "module"
 markers = [
     "live: talks to the public EspoCRM demo over the network",
-    "llm: calls Claude through OpenRouter, so it costs a little per run",
+    "llm: calls Claude, so it costs a little per run",
 ]

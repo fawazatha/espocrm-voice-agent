@@ -26,7 +26,7 @@ MenuPage = Literal[
 
 
 class PageInput(StrictInput):
-    page: MenuPage = Field(description="The page from the CRM's top menu.")
+    page: MenuPage = Field(description="The page from the CRM's main menu.")
 
 
 class PageReport(BaseModel):
@@ -55,7 +55,7 @@ async def go_to_page(context: ToolContext, choice: PageInput) -> PageReport:
 
 GO_TO_PAGE = ToolSpec(
     description=(
-        "Go to a page from the CRM's top menu, such as back to Home, or to Accounts to look at them. "
+        "Go to a page from the CRM's main menu, such as back to Home, or to Accounts to look at them. "
         "Only to show a page: contacts are still the only thing you create or change. Leaving an "
         "unsaved contact keeps its details, and they are typed back in when its form opens again."
     ),

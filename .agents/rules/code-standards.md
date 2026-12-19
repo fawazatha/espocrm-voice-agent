@@ -69,7 +69,8 @@ This document defines the coding conventions for frontend TypeScript (`web/`) an
 Keep every layer thin, testable, and cleanly separated. The server runs the call and the page shows it.
 
 ```text
-web/                          # Vite, React, TypeScript, Tailwind
+web/                          # React, TypeScript, Tailwind, no Vite
+├── build.mjs                 # esbuild and Tailwind into dist/
 ├── src/
 │   ├── foundations/          # Tokens, typography, primitives and blocks
 │   │   ├── tokens.css
@@ -77,26 +78,25 @@ web/                          # Vite, React, TypeScript, Tailwind
 │   │   └── blocks/
 │   ├── features/
 │   │   ├── start/            # StartView.tsx + copy.ts
-│   │   ├── call/             # CallView.tsx + copy.ts
-│   │   └── saved/            # SavedView.tsx + copy.ts
+│   │   ├── call/             # CallView.tsx, use-call.ts + copy.ts
+│   │   └── summary/          # SummaryView.tsx + copy.ts, shown after every call
 │   ├── audio/                # Microphone in, speech out, levels for the voice line
 │   ├── connection/           # The WebSocket to our server
 │   ├── shared/               # Pure logic: event types, card state, brand name
 │   └── main.tsx              # Thin entrypoint
-└── tests/                    # Vitest unit tests for src/shared/
+└── tests/                    # Unit tests for src/shared/, run by Node itself
 src/                          # Python
 ├── cli.py                    # Runs a call from the terminal
-├── server/                   # Serves the page and one call per visitor
+├── server/                   # FastAPI: serves the page and one call at a time
 ├── voice/                    # Speech in and out, turns, interruptions
 ├── agent/                    # The two models, prompts, and one file per tool
 ├── espocrm/                  # The only code that knows the CRM's pages
 └── config/                   # Model names, paths and keys
 ```
 
-* `web/` and `src/server/` are planned and do not exist yet.
 * **UI copy lives in a `copy.ts` file** inside each feature folder rather than scattering raw strings across JSX.
-* **Pure rules live in `web/src/shared/`.** How server events turn into pencil, ink and stamp is a plain function there, never inside a component.
-* **The terminal and the web page share one call.** Only the microphone, the speaker and the place events go may differ. Never copy the voice loop for the server.
+* **Pure rules live in `web/src/shared/`.** How server events turn into pencil, ink and saved is a plain function there, never inside a component.
+* **The terminal and the web page share one call.** Only the microphone, the speaker and the place events go may differ. `src/voice/call.py` builds it for both. Never copy the voice loop for the server.
 
 ---
 
@@ -114,8 +114,8 @@ src/                          # Python
 ## 6. Package Manager & Testing
 
 * **Package manager is `pnpm` only.** Never commit `package-lock.json` or run `npm install`.
-* **Every module in `web/src/shared/` must have Vitest unit tests** in `web/tests/`. Run `pnpm typecheck` and `pnpm test` before calling a change done.
-* **Look at every changed screen** at 1440px and 390px wide. No sideways scrolling, and nothing cut off.
+* **Every module in `web/src/shared/` must have unit tests** in `web/tests/`. Files there and in `shared/` import each other with the `.ts` ending, because Node runs them as they are. Run `pnpm typecheck` and `pnpm test` before calling a change done.
+* **Look at every changed screen** at 2560px, 1440px and 390px wide. No sideways scrolling, and nothing cut off.
 
 ---
 

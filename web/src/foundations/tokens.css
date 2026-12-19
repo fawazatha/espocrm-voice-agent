@@ -1,0 +1,115 @@
+@import "tailwindcss";
+
+/* Names like Łukasz need the extended file, which loads only when one is shown. */
+@font-face {
+  font-family: "Inter Variable";
+  src: url("/inter-latin-ext-opsz-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Inter Variable";
+  src: url("/inter-latin-opsz-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC,
+    U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF,
+    U+FFFD;
+}
+
+@theme {
+  /* Tailwind's own colors are removed, so only the brand's can be used. */
+  --color-*: initial;
+  --color-paper: #fbfcfb;
+  --color-card: #ffffff;
+  --color-ink: #111312;
+  --color-ink-soft: #2c302e;
+  --color-quiet: #626966;
+  --color-line: #e3e6e4;
+  --color-wall: #26312b;
+  --color-light: #fcfdfc;
+  --color-done: #2c6a4e;
+
+  --font-sans: "Inter Variable", Inter, system-ui, sans-serif;
+
+  --radius-*: initial;
+  --radius-control: 6px;
+  --radius-frame: 8px;
+
+  --shadow-*: initial;
+  --shadow-lifted: 0 1px 2px rgb(17 19 18 / 0.06), 0 12px 32px rgb(17 19 18 / 0.1);
+}
+
+@layer base {
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+  }
+}
+
+@layer utilities {
+  .wall {
+    background: var(--color-wall) url("/wall.webp") 60% 100% / cover no-repeat;
+  }
+
+  /* White text at the foot of the picture sits on the sunlight, so the light fades out there. */
+  .wall-page {
+    background:
+      linear-gradient(to top, rgb(16 22 19 / 0.8), rgb(16 22 19 / 0.5) 180px, transparent 340px),
+      var(--color-wall) url("/wall.webp") 60% 100% / cover no-repeat;
+  }
+
+  /* Tells I, l and 1 apart, and 0 and O, where people check spelled names and emails. */
+  .exact-letters {
+    font-feature-settings: "ss02", "zero";
+  }
+
+  /* Beside the card, the CRM is limited by the width left over or by the height, so the bottom of
+     it is never cut off. 1360 by 1120 is the shape of its window. */
+  @media (width >= 64rem) {
+    .crm-size {
+      width: min(100% - 408px, (100dvh - 100px) * 1360 / 1120);
+    }
+
+    /* On a large screen the page is only as wide as that and a readable card need. */
+    .call-size {
+      max-width: calc((100dvh - 100px) * 1360 / 1120 + 48px + 480px + 48px);
+    }
+  }
+
+  .arrives {
+    animation: arrives 240ms ease-out;
+  }
+}
+
+@keyframes arrives {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

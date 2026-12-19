@@ -58,16 +58,6 @@ WATCH_INTERVAL_SECONDS = 0.1
 REPLY_STREAM_TIMEOUT_SECONDS = 20.0
 PLAYER_GRACE_SECONDS = 2.0
 
-# Jev decides whether a turn that Flux ended was really finished. A turn it
-# is this sure stopped mid-sentence ("So the name is") waits for the rest,
-# for at most the hold, instead of getting an answer to half a sentence.
-# A caller who asks for time ("let me think") is answered at once, since
-# silence there sounds like the line dropped.
-HOLD_PROBABILITY = 0.8
-HOLD_SECONDS = 1.5
-MID_SENTENCE = "short"
-JEV_WAIT_SECONDS = 0.6
-
 # A reply cut off this soon after it started, by the caller going on, was
 # an answer to half a sentence. It is dropped and the whole sentence answered.
 REJOIN_SECONDS = 2.0
@@ -127,6 +117,3 @@ SAVED_UNHEARD_NOTE = "(The contact was saved just before that, and the caller do
 NOT_HEARD_NOTE = "(The caller spoke again before hearing any of your last reply.)"
 HEARD_PART_NOTE = '(The caller cut your last reply off and heard only: "{heard}...")'
 CUT_OFF_MARK = "... (cut off)"
-
-# Printed in the terminal only
-HELD_BACK_NOTE = "(held back, you were still talking)"

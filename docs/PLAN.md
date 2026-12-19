@@ -1,6 +1,10 @@
 # Voice agent for EspoCRM — "Create a contact"
 
+Jev was removed on 2026-12-19. It held 32 turns as unfinished, and in 23 of them no more words came.
+
 Design plan. We build it one phase at a time; each phase has an exit test.
+
+This is the first plan, kept for its reasons. The code has moved on since: sound and pictures go over one WebSocket instead of WebRTC, and there are no openers.
 
 ## 1. What the reviewers will do (the spec)
 

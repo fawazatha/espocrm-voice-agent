@@ -108,6 +108,21 @@ async def test_missing_last_name_is_asked_for(client, session):
     assert agent.context.state.draft.filled() == {}
 
 
+async def test_spelled_name_is_typed_letter_for_letter(client, session):
+    """
+    A name spelled out after it was misheard must win over the similar
+    names said before it
+    """
+    agent = new_agent(client, session)
+
+    await say(agent, "Her name is Sarah Chen.")
+    await say(agent, "Actually, her last name is John, not Chen.")
+    await say(agent, "Her last name is spelled c h a n.")
+    assert agent.context.state.draft.values["last_name"] == "Chan"
+
+    await say(agent, "Cancel this one.")
+
+
 async def test_question_mid_task_does_not_invent_or_save(client, session):
     agent = new_agent(client, session)
     last_name = unique_last_name()

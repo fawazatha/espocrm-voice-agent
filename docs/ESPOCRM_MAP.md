@@ -80,4 +80,4 @@ Saving a contact whose name (or email) matches an existing one opens a dialog wi
 
 ## The way to the new-contact form
 
-After login the demo shows the home dashboard. Contacts is a link in the top menu, `#navbar a.nav-link[href="#Contact"]`, which opens the list at `#Contact`. The list's header has a "Create Contact" button, `.page-header a[data-name="create"]`, which opens `#Contact/create`. The agent takes this route rather than going to the URL directly, so the caller watches the steps a user would take, and each step is said as it happens (`GUIDE_LINES` in `src/espocrm/contact_form.py`).
+After login the demo shows the home dashboard. Contacts is a link in the menu on the left, which shrinks to icons without labels when the window is narrower than about 1360 px, `#navbar a.nav-link[href="#Contact"]`, which opens the list at `#Contact`. The list's header has a "Create Contact" button, `.page-header a[data-name="create"]`, which opens `#Contact/create`. The agent takes this route rather than going to the URL directly, so the caller watches the steps a user would take, and each step is said as it happens (`GUIDE_LINES` in `src/espocrm/contact_form.py`).

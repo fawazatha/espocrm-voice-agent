@@ -17,7 +17,7 @@ import time
 pytestmark = pytest.mark.asyncio
 
 SAMPLE_RATE = 24000
-STEP_LINE = "I'll open Contacts from the menu at the top."
+STEP_LINE = "I'll open Contacts from the menu on the left."
 # Four seconds of silence, standing in for the recorded step line
 STEP_AUDIO = bytes(SAMPLE_RATE * 2 * 4)
 
@@ -29,24 +29,6 @@ async def no_audio():
 
 async def nothing_left() -> None:
     return
-
-
-class FakeRouter:
-    """
-    Says which turns sound unfinished, in place of Jev
-    """
-
-    def __init__(self, unfinished: list[str]):
-        self.unfinished = unfinished
-
-    async def decide(self, words: str):
-        completion = "short" if words in self.unfinished else "complete"
-        return SimpleNamespace(
-            decision=SimpleNamespace(
-                completion=completion,
-                completion_probability=0.94,
-            )
-        )
 
 
 class FakeSpeaker:
@@ -115,16 +97,13 @@ class FakeFrontLoop(VoiceLoop):
 
 
 def make_voice(
-    unfinished: list[str] | None = None,
     browser_words: list[str] | None = None,
     line_seconds: float = 0.0,
     heard_seconds: float | None = None,
 ) -> FakeFrontLoop:
     tracker = SimpleNamespace(
-        router=FakeRouter(unfinished or []),
         user_speaking=False,
         mic=SimpleNamespace(last_speech_at=None),
-        last_bot_line="",
     )
     voice = FakeFrontLoop(
         tracker,
@@ -143,30 +122,6 @@ def answered(voice: FakeFrontLoop) -> list[str]:
         turn.transcript
         for turn in voice.turns
     ]
-
-
-async def test_unfinished_sentence_is_answered_once_after_the_wait():
-    voice = make_voice(unfinished=["Where do you need?"])
-
-    voice.on_final("Where do you need?")
-    await asyncio.sleep(1.0)
-    assert answered(voice) == []
-    assert voice.busy
-
-    await asyncio.sleep(1.5)
-    assert answered(voice) == ["Where do you need?"]
-    assert not voice.busy
-
-
-async def test_rest_of_an_unfinished_sentence_joins_it():
-    voice = make_voice(unfinished=["So the name is"])
-
-    voice.on_final("So the name is")
-    await asyncio.sleep(0.5)
-    voice.on_final("Jeff Chart.")
-    await asyncio.sleep(1.5)
-
-    assert answered(voice) == ["So the name is Jeff Chart."]
 
 
 async def test_words_before_any_reply_get_one_answer():
@@ -258,7 +213,7 @@ async def test_step_line_cut_off_is_not_reported_as_said():
 
     assert not await voice.narrate(STEP_LINE)
     assert len(voice.notes.transcript) == 1
-    assert "menu at the top" not in voice.notes.transcript[0]
+    assert "menu on the left" not in voice.notes.transcript[0]
 
 
 async def test_step_line_is_skipped_while_the_caller_talks():

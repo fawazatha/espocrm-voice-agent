@@ -1,0 +1,4 @@
+# Both work without their install scripts, so neither gets to run one.
+allowBuilds:
+  "@parcel/watcher": false
+  esbuild: false

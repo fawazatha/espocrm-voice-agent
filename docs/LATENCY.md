@@ -1,6 +1,6 @@
 # Latency: speech-to-text + Jev router
 
-The commands named here were removed on 2026-12-19, and calls now use Flux 1.5 instead of 1.0. The results are kept for reference.
+Jev and the commands named here were removed on 2026-12-19, and calls now use Flux 1.5 instead of 1.0. The results are kept for reference.
 
 Measured 2026-12-18 with `uv run python -m src.cli_latency --rounds 2 --eager-threshold <value>`.
 Each run plays the same 7-turn create-contact conversation twice (two caller voices, 14 turns),

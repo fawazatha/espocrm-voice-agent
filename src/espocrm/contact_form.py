@@ -28,7 +28,7 @@ CREATE_FORM_SCRIPT = "() => location.hash.includes('/create')"
 
 # Said as each step happens, so the caller learns the way to the form while
 # watching it. Fixed lines play from disk the moment the step starts.
-OPEN_CONTACTS_LINE = "I'll open Contacts from the menu at the top."
+OPEN_CONTACTS_LINE = "I'll open Contacts from the menu on the left."
 CREATE_CONTACT_LINE = "Then I'll click Create Contact."
 GUIDE_LINES = [
     OPEN_CONTACTS_LINE,
@@ -181,7 +181,7 @@ async def click_while_saying(session: EspoSession, target: Locator, line: str) -
 
 async def open_menu_page(session: EspoSession, label: str) -> str:
     """
-    Goes where the user asked through the top menu, as they would. An open
+    Goes where the user asked through the main menu, as they would. An open
     form is cancelled first, which keeps EspoCRM from asking whether to
     leave it. Returns the page's address.
     """
@@ -254,6 +254,9 @@ async def fill_fields(session: EspoSession, fields: dict[str, str]) -> FormState
             await session.page.locator(FIELD_SELECTORS[name]).evaluate(BLUR_SCRIPT)
             await session.page.evaluate(BLUR_ACTIVE_SCRIPT)
 
+        if session.shown is not None:
+            session.shown.values[name] = await locator.input_value()
+
         await asyncio.sleep(session.field_pause_seconds)
 
     state = await read_form(session)
@@ -266,11 +269,12 @@ async def read_form(session: EspoSession) -> FormState:
     for name in CONTACT_FIELDS:
         values[name] = await session.page.locator(FIELD_SELECTORS[name]).input_value()
 
-    return FormState(
+    session.shown = FormState(
         values=values,
         accounts=await session.page.evaluate(ACCOUNTS_SCRIPT),
         errors=await session.page.evaluate(ERRORS_SCRIPT),
     )
+    return session.shown.model_copy(deep=True)
 
 
 async def find_accounts(session: EspoSession, query: str) -> list[str]:

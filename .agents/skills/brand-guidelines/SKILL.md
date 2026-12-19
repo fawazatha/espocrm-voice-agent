@@ -1,80 +1,88 @@
 ---
 name: brand-guidelines
-description: The Contact Card visual and UX brand system for Jot, the voice agent that fills in a CRM contact. Use for any screen, component, colour, type, motion or UI wording in web/.
+description: The visual and UX brand system for Jot, the voice agent that fills in a CRM contact. Use for any screen, component, colour, type, motion or UI wording in web/.
 ---
 
-# Jot Brand Guidelines: Contact Card
+# Jot Brand Guidelines
 
-Reference canvas: [Voice agent brand and screens](https://claude.ai/artifact/C574DiN1wN4inquLWdH2Bk) (private to the owner). "Jot" is a working name, so write it in one place, `web/src/shared/brand.ts`.
+"Jot" is a working name, so write it in one place, `web/src/shared/brand.ts`.
 
 ## The Idea
 
-**You talk, and a contact card gets filled in.** The card is the interface, and the way each detail is written says how far it has got:
+**One real material, then nothing that does not need to be there.** The start screen is a single picture of a ribbed green wall in late sun, with one headline on it. Every other screen is near white, set in black type with thin lines, so the CRM and the words stand out.
+
+The owner's reference is [quartr.com](https://quartr.com/): its restraint, type and space. Take the principles only. Never use its pictures, logo, wording or page layouts.
+
+## The Picture (`web/src/assets/wall.webp`)
+
+- Drawn by `web/art/render_wall.py`, so there is no license to check. Change it there and render it again.
+- It appears in three places: the whole start screen, the wait for the CRM, and behind the finished contact. Nowhere else.
+- White text on it stays on the shaded part. Measure the contrast after any change, at 2560, 1440 and 390px.
+
+## Contact Details
+
+The way each detail is written says how far it has got:
 
 | State | Meaning | Look | Label |
 | :--- | :--- | :--- | :--- |
-| Pencil | Heard, not on the form yet | `--pencil`, weight 400, dashed line | `Heard` |
-| Ink | Read back from the CRM form | `--ink`, weight 700, solid line | `On form` |
-| Stamp | The record was saved | Red stamp over the card, with the time | `Saved` |
+| Pencil | Heard, not on the form yet | `quiet`, weight 400 | `Heard` |
+| Ink | Read back from the CRM form | `ink`, weight 500 | `On form` |
+| Saved | The record was saved | Green check beside the title, with the time | `Saved` |
 
-- A state is never shown by colour alone. Weight, line and label change with it.
-- When the caller changes a detail, the old value is struck through in red and the new one is written in pencil beside it. It turns to ink once the form shows it.
+- A state is never shown by color alone. The label changes with it.
+- When the caller changes a detail, the old value is struck through and the new one is written beside it in `quiet`. It turns to `ink` once the form shows it.
 - Never skip ahead. A wrong "Saved" costs more trust than a slow one.
 
 ## Color System (`web/src/foundations/tokens.css`)
 
-| Role | Token | Value |
-| :--- | :--- | :--- |
-| Desk, the page background | `--desk` | `#F7B9C4` |
-| Text, buttons, borders, anything done | `--ink` | `#1C2B9A` |
-| Link and button hover | `--ink-deep` | `#11195C` |
-| Cards and the CRM frame | `--card` | `#FFFFFF` |
-| Heard, not done | `--pencil` | `#5F6470` |
-| The caller's words on the desk | `--pencil-dark` | `#3F434D` |
-| Ruled lines on a card | `--rule` | `#B8C3F2` |
-| Stamp, strike-through, the card's top rule | `--stamp` | `#C8102E` |
+| Role | Token | Value | Contrast on `paper` |
+| :--- | :--- | :--- | :--- |
+| Page background | `paper` | `#FBFCFB` | |
+| Contact on the picture, fields | `card` | `#FFFFFF` | |
+| Text and the main button | `ink` | `#111312` | 18.1 |
+| Main button hover | `ink-soft` | `#2C302E` | 13.0 |
+| Labels, the caller's words, CRM steps | `quiet` | `#626966` | 5.5 |
+| Thin lines and borders | `line` | `#E3E6E4` | lines only |
+| Text on the picture | `light` | `#FCFDFC` | |
+| Shown until the picture loads | `wall` | `#26312B` | |
+| Saved, and nothing else | `done` | `#2C6A4E` | 6.2 |
 
-Text needs a contrast of 4.5. Measured:
-
-| Text color | On `--card` | On `--desk` |
-| :--- | :--- | :--- |
-| `--ink` | 11.3 | 6.8 |
-| `--pencil-dark` | 9.9 | 6.0 |
-| `--pencil` | 5.9 | 3.6, lines and shapes only |
-| `--stamp` | 5.9 | 3.6, lines and shapes only |
-
-- The desk is one flat pink, edge to edge, in every theme. There is no dark version.
-- Red is for the card and the stamp only. Errors use ink and plain words, so red always means the same thing.
+- Text needs a contrast of 4.5.
+- Green text means saved. Errors use ink and plain words.
 - The CRM keeps its own colors inside its frame. Never restyle it.
 
 ## Typography
 
-- **One family: Atkinson Hyperlegible Next.** It keeps I, l and 1 apart, and O and 0, which matters where people check spelled names and emails. Fallback: Verdana, then sans-serif.
-- Page titles: weight 800, `-0.04em` tracking, line height about 1, 42 to 78px.
-- Body: 17 to 22px at weight 400. Nothing under 14px.
-- Sentence case everywhere. No uppercase labels, no monospace. The call timer uses tabular figures.
+- **One family: Inter**, with its display shapes for large sizes. Fallback: the system font.
+- Headline: 42 to 82px, weight 550, tracking `-0.04em`, line height 0.98. Page titles: 32 to 44px.
+- Body 15 to 17px at weight 400. Nothing under 13px. Weight never goes above 600.
+- `exact-letters` is on wherever names and emails are checked, so I, l and 1, and 0 and O, can be told apart.
+- Sentence case everywhere. No uppercase labels, no monospace. Times use tabular figures.
 
 ## Shape, Layout & Motion
 
-- Square corners. The card has one cut corner at the top right with a blue fold. Borders are `2px` ink.
-- No shadows. Cards sit on the desk because white on pink is enough.
-- A card may tilt 2 to 3 degrees on the start and saved screens, where it is a picture. During a call it is straight, because people read from it.
-- **The written line** shows who is talking: a ruled line that writes while someone speaks, pencil for the caller and ink for Jot. It is flat when nobody talks and follows the real audio level.
-- During a call the CRM gets most of the width, and the card, the last words and the controls sit beside it. On a phone they stack in that order, with the controls always in reach.
-- Motion only shows a real change: pencil turning to ink, the strike-through, the stamp landing. Keep each under 250ms, and off under `prefers-reduced-motion`.
+- Corners are 6px on controls and 8px on frames. Lines are 1px.
+- One soft shadow, `lifted`, only on the CRM frame and on the contact that lies on the picture.
+- Space separates things first, a thin line second, a box last.
+- **The voice line** shows who is talking: a thin line that moves with the real sound and lies flat when nobody talks.
+- During a call the CRM is as large as the screen can show whole, with the contact, the last words and the controls beside it. On a phone the last words come right under the CRM, and the controls stay in reach.
+- The agent's words appear in time with its voice, never all at once.
+- After a call, show the record of it: the contact and the full log. No praise, no questions.
+- Motion only shows a real change. Keep each under 250ms, and off under `prefers-reduced-motion`.
 
 ## Voice & Wording
 
-- Short and plain. Say what happened, then what is needed: "Austin is in. Should I save it?"
-- Buttons say what they do: `Start talking`, `Type instead`, `End call`, `Open the contact`.
+- The readers are hiring reviewers. Professional, plain and calm, never chatty or cute.
+- Say what happened, then what is needed: "Austin is in. Should I save it?"
+- Buttons say what they do: `Start talking`, `Start without a microphone`, `End call`, `View in EspoCRM`.
 - Never claim something that has not happened. No "Oops", no exclamation marks, no slogans.
-- An error says what went wrong and what to do next: "The microphone is blocked. Allow it in your browser, or type instead."
-- The start screen always says that Jot is an AI, who processes the voice, and that the CRM is a public demo, so the caller should use a made-up person.
+- An error says what went wrong and what to do next: "The microphone is blocked. Please allow it in your browser, or start without a microphone."
+- The start screen always says that Jot is an AI, who processes the voice, and that the CRM is a public demo, so the caller should use sample details.
 - Sample people are made up, with `example.com` emails.
 
 ## Never
 
-- Glowing orbs, sound-wave bars, gradients, glass or blur
-- Inter, orange accents or anything that copies the Cedric site, its name or its logo
-- Rounded card grids, pill badges, icons in colored circles, emoji
-- Handwriting or typewriter fonts. Pencil and ink are shown by weight and line.
+- A second picture, stock photos, illustrations, icons for decoration, emoji
+- Bright flat backgrounds, gradients as decoration, glowing orbs, glass
+- Rounded card grids, pill badges, tilted cards, stamps
+- Orange accents, or anything that copies the Cedric site, its name or its logo

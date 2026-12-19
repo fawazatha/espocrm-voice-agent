@@ -7,6 +7,8 @@ from playwright.async_api import Page
 from playwright.async_api import Playwright
 from playwright.async_api import async_playwright
 
+from src.espocrm.models import FormState
+
 import asyncio
 import logging
 
@@ -15,6 +17,9 @@ LOGGER = logging.getLogger(__name__)
 BASE_URL = "https://demo.us.espocrm.com/"
 
 ACTION_TIMEOUT_MS = 10_000
+
+WINDOW_WIDTH = 1400
+WINDOW_HEIGHT = 900
 
 # Logging in loads the whole app (measured about 10.5 s on the demo), so it
 # gets far longer than a single click or fill
@@ -43,7 +48,7 @@ HIGHLIGHT_SCRIPT = f"""
         style.id = 'cedric-style';
         style.textContent = `
             .{HIGHLIGHT_CLASS} {{
-                outline: 3px solid #f59e0b !important;
+                outline: 3px solid #1C2B9A !important;
                 outline-offset: 2px !important;
             }}
             #cedric-cursor {{
@@ -65,7 +70,7 @@ HIGHLIGHT_SCRIPT = f"""
         cursor.id = 'cedric-cursor';
         cursor.innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26">'
             + '<path d="M4 2 L4 20 L9 15 L12.5 22 L15.5 20.5 L12 14 L19 14 Z" '
-            + 'fill="#111827" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+            + 'fill="#1C2B9A" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/></svg>';
         cursor.style.transform = `translate(${{window.innerWidth / 2}}px, ${{window.innerHeight / 2}}px)`;
         document.body.appendChild(cursor);
     }}
@@ -97,8 +102,19 @@ class EspoSession:
     out on its own schedule, so every action goes through ensure_logged_in.
     """
 
-    def __init__(self, headless: bool = True, slow_mo_ms: int = 0, human_pace: bool = True):
+    def __init__(
+        self,
+        headless: bool = True,
+        slow_mo_ms: int = 0,
+        human_pace: bool = True,
+        window_width: int = WINDOW_WIDTH,
+        window_height: int = WINDOW_HEIGHT,
+        picture_scale: int = 1,
+    ):
         self._headless = headless
+        self._window_width = window_width
+        self._window_height = window_height
+        self._picture_scale = picture_scale
         # Slows every browser action so a person watching can follow it
         self._slow_mo_ms = slow_mo_ms
         self.human_pace = human_pace
@@ -112,6 +128,8 @@ class EspoSession:
         # it was said. Set by the voice loop; without one, steps run silently.
         self.narrator: Callable[[str], Awaitable[bool]] | None = None
         self._said: list[str] = []
+        # What the form showed when it was last read, field by field
+        self.shown: FormState | None = None
         # Whether the caller has asked for something new since this work
         # began, and a wait for words that are not understood yet. Also set
         # by the voice loop; without them, the work always runs to its end.
@@ -128,13 +146,24 @@ class EspoSession:
             # ends with an error from the dropped connection. The browser
             # still goes away when the program exits.
             handle_sigint=False,
+            # Playwright's own scale setting is ignored by Chrome's live
+            # pictures, so the whole browser runs at the higher resolution
+            args=[
+                f"--force-device-scale-factor={self._picture_scale}",
+                f"--window-size={self._window_width},{self._window_height}",
+            ],
         )
-        self.page = await self._browser.new_page(
-            viewport={
-                "width": 1400,
-                "height": 900,
-            }
-        )
+        if self._picture_scale == 1:
+            self.page = await self._browser.new_page(
+                viewport={
+                    "width": self._window_width,
+                    "height": self._window_height,
+                }
+            )
+
+        else:
+            self.page = await self._browser.new_page(no_viewport=True)
+
         self.page.set_default_timeout(ACTION_TIMEOUT_MS)
         await self.ensure_logged_in()
 

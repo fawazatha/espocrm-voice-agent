@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import field
 from functools import partial
@@ -11,20 +12,14 @@ from src.agent.frontend import FrontAgent
 from src.agent.frontend import FrontReply
 from src.agent.frontend import render_notes
 from src.elevenlabs.api import stream_speech
-from src.router.speculative_router import normalized
 from src.utils.tasks import spawn
 from src.voice.constants import ALREADY_SAID_NOTE
 from src.voice.constants import CUT_OFF_MARK
 from src.voice.constants import HEARD_PART_NOTE
-from src.voice.constants import HELD_BACK_NOTE
-from src.voice.constants import HOLD_PROBABILITY
-from src.voice.constants import HOLD_SECONDS
-from src.voice.constants import JEV_WAIT_SECONDS
 from src.voice.constants import MAX_FILLERS_PER_JOB
 from src.voice.constants import MAX_WAIT_FOR_CALLER_SECONDS
 from src.voice.constants import MAX_SOUND_HOLD_SECONDS
 from src.voice.constants import MEANWHILE_NOTE
-from src.voice.constants import MID_SENTENCE
 from src.voice.constants import NARRATION_WAIT_SECONDS
 from src.voice.constants import NOT_HEARD_NOTE
 from src.voice.constants import PLAYER_GRACE_SECONDS
@@ -44,14 +39,15 @@ from src.voice.constants import WHOLE_SENTENCE_NOTE
 from src.voice.live_turns import OPENING_LINE
 from src.voice.live_turns import LiveTurnTracker
 from src.voice.progress_lines import progress_phrase
+from src.voice.speaker import Playback
 from src.voice.speaker import Speaker
 from src.voice.speech_buffer import SpeechBuffer
+from src.voice.spoken_text import normalized
 from src.voice.spoken_text import spoken_form
 
 import asyncio
 import logging
 import re
-import sys
 import time
 
 LOGGER = logging.getLogger(__name__)
@@ -67,7 +63,7 @@ def heard_part(reply: str, heard_seconds: float, audio_seconds: float) -> str:
 
     words = reply.split()
     share = min(1.0, max(0.0, heard_seconds / audio_seconds))
-    return " ".join(words[:int(len(words) * share)])
+    return " ".join(words[:int(len(words) * share)]).rstrip(",.")
 
 
 def details_were_heard(reply: str, heard: str) -> bool:
@@ -90,8 +86,6 @@ class VoiceTurn:
     quiet_at: float
     final_at: float
     front_seconds: float = 0.0
-    # A fragment released after the hold is answered as it is, never held again
-    may_hold: bool = True
     # Set once its reply starts going out. Until then, more words from the
     # caller are joined to this turn instead of getting a separate answer.
     committed: bool = False
@@ -121,8 +115,8 @@ class BackendJob:
 @dataclass
 class FrontAnswer:
     """
-    The front model's reply with its speech already being fetched. v4 takes
-    about 0.8 s to its first audio, and fetching starts as soon as the reply
+    The front model's reply with its speech already being fetched. The voice
+    takes about 0.2 s to its first audio, and fetching starts as soon as the reply
     exists, often before the caller's turn has formally ended.
     """
     reply: FrontReply
@@ -182,6 +176,8 @@ class VoiceLoop:
         self.turns: list[VoiceTurn] = []
         self.backend_runs: list[TurnResult] = []
         self.current_tool: str | None = None
+        # Told each line as it is said, by whom, and whether it was cut off
+        self.on_line: Callable[[str, str, bool], None] | None = None
         self._background: set[asyncio.Task] = set()
         self._speculative: dict[str, asyncio.Task] = {}
         self._turn_lock = asyncio.Lock()
@@ -190,8 +186,6 @@ class VoiceLoop:
         self._since_backend: list[str] = []
         self._narrated: set[str] = set()
         self._backend_note: str | None = None
-        self._fragment: str | None = None
-        self._fragment_quiet_at = 0.0
         self._latest_turn: VoiceTurn | None = None
         # Turns heard but not yet answered by the front model. The backend's
         # report waits for these, so the caller always hears the quick reply first.
@@ -207,7 +201,6 @@ class VoiceLoop:
         """
         return (
             self._front_pending > 0
-            or self._fragment is not None
             or not self._jobs.empty()
             or self.notes.backend_task is not None
         )
@@ -229,10 +222,37 @@ class VoiceLoop:
         for task in list(self._background):
             task.cancel()
 
+    def show_line(self, speaker: str, text: str, cut_off: bool = False) -> None:
+        """
+        An agent line is shown as it starts to be said, and shown again with
+        only the heard part when it is cut off, so the record is what the
+        caller really heard
+        """
+        print(f"{speaker:5} > {text}", flush=True)
+        if self.on_line is not None:
+            self.on_line(speaker, text, cut_off)
+
     async def greet(self) -> None:
-        print(f"agent > {OPENING_LINE}", flush=True)
-        self.notes.add("Agent", OPENING_LINE)
-        await self.speaker.play(self.phrases[OPENING_LINE], "greeting")
+        self.show_line("agent", OPENING_LINE)
+        playback = await self.speaker.play(self.phrases[OPENING_LINE], "greeting")
+        await playback.finished()
+        self.note_recorded_line(OPENING_LINE, playback)
+
+    def note_recorded_line(self, line: str, playback: Playback) -> bool:
+        """
+        Notes as much of a recorded line as the caller heard, and returns
+        whether that was all of it
+        """
+        if not playback.interrupted:
+            self.notes.add("Agent", line)
+            return True
+
+        played_seconds = max(0.0, (playback.stopped_at or playback.started_at) - playback.started_at)
+        audio_seconds = len(self.phrases[line]) / (self.sample_rate * 2)
+        heard = f"{heard_part(line, played_seconds, audio_seconds)}{CUT_OFF_MARK}"
+        self.notes.add("Agent", heard)
+        self.show_line("agent", heard, cut_off=True)
+        return False
 
     def on_tool_change(self, name: str | None) -> None:
         self.current_tool = name
@@ -261,7 +281,7 @@ class VoiceLoop:
         may still change. Its answer is used only if the final words match.
         """
         key = normalized(transcript)
-        if key in self._speculative or self._fragment:
+        if key in self._speculative:
             return
 
         # Answers to earlier, shorter versions of these words are out of date
@@ -295,24 +315,17 @@ class VoiceLoop:
 
         await self.take_turn_to_speak("narration")
         try:
+            self.show_line("agent", line)
             playback = await self.speaker.play(self.phrases[line], "narration")
             await playback.finished()
 
         finally:
             self._speech_lock.release()
 
-        self.tracker.last_bot_line = line
-        if playback.interrupted:
-            played_seconds = max(0.0, (playback.stopped_at or playback.started_at) - playback.started_at)
-            audio_seconds = len(self.phrases[line]) / (self.sample_rate * 2)
-            heard = f"{heard_part(line, played_seconds, audio_seconds)}{CUT_OFF_MARK}"
-            self.notes.add("Agent", heard)
-            print(f"agent > {heard}", flush=True)
+        if not self.note_recorded_line(line, playback):
             return False
 
         self._narrated.add(line)
-        self.notes.add("Agent", line)
-        print(f"agent > {line}", flush=True)
         return True
 
     async def wait_to_narrate(self) -> bool:
@@ -350,7 +363,7 @@ class VoiceLoop:
         """
         turn = self._latest_turn
         undecided = turn is not None and not turn.committed and not turn.superseded
-        return self.tracker.user_speaking or self._fragment is not None or undecided
+        return self.tracker.user_speaking or undecided
 
     def may_be_speaking(self) -> bool:
         last_sound = self.tracker.mic.last_speech_at
@@ -398,7 +411,14 @@ class VoiceLoop:
         speech = self.speech_for(reply.speech)
         return FrontAnswer(reply=reply, seconds=seconds, speech=speech)
 
-    def on_final(self, transcript: str) -> None:
+    async def on_typed(self, text: str) -> None:
+        """
+        Typed words cut the agent off as spoken ones do
+        """
+        await self.speaker.stop()
+        self.on_final(text, typed=True)
+
+    def on_final(self, transcript: str, typed: bool = False) -> None:
         now = time.perf_counter()
         self._front_pending += 1
         previous = self._latest_turn
@@ -419,7 +439,7 @@ class VoiceLoop:
 
         turn = VoiceTurn(
             transcript=transcript,
-            quiet_at=self.tracker.mic.last_speech_at or now,
+            quiet_at=now if typed else self.tracker.mic.last_speech_at or now,
             final_at=now,
         )
         self._latest_turn = turn
@@ -450,23 +470,6 @@ class VoiceLoop:
             and turn.played_seconds <= REJOIN_SECONDS
         )
 
-    async def turn_is_unfinished(self, words: str) -> bool:
-        try:
-            routed = await asyncio.wait_for(
-                self.tracker.router.decide(words),
-                timeout=JEV_WAIT_SECONDS,
-            )
-
-        except TimeoutError:
-            return False
-
-        decision = routed.decision
-        return (
-            decision is not None
-            and decision.completion == MID_SENTENCE
-            and decision.completion_probability >= HOLD_PROBABILITY
-        )
-
     async def handle_turn(self, turn: VoiceTurn) -> None:
         try:
             async with self._turn_lock:
@@ -483,10 +486,6 @@ class VoiceLoop:
         if turn.superseded:
             return
 
-        if self._fragment:
-            turn.transcript = f"{self._fragment} {turn.transcript}"
-            self._fragment = None
-
         key = normalized(turn.transcript)
         front_task = self._speculative.get(key)
         reused = front_task is not None
@@ -497,16 +496,6 @@ class VoiceLoop:
             )
 
         self.discard_speculative(keep=front_task)
-        if turn.may_hold and await self.turn_is_unfinished(turn.transcript):
-            discard_answer(front_task)
-            # Its words now live in the held fragment, so joining must not add them again
-            turn.superseded = True
-            self._fragment = turn.transcript
-            self._fragment_quiet_at = turn.quiet_at
-            LOGGER.info("[Voice] sounds unfinished, waiting for the rest: %r", turn.transcript)
-            spawn(self._background, self.release_fragment(turn.transcript))
-            return
-
         self.set_step("front model answering")
         answer = await front_task
         turn.front_seconds = answer.seconds
@@ -518,30 +507,9 @@ class VoiceLoop:
         LOGGER.info("[Voice] front reply %s", "reused from the early signal" if reused else "made on the final words")
         await self.act_on(turn, answer.reply, answer.speech)
 
-    async def release_fragment(self, fragment: str) -> None:
-        """
-        A held fragment is answered on its own once the caller has stayed
-        quiet for the hold, since the rest may never come
-        """
-        await asyncio.sleep(HOLD_SECONDS)
-        if self._fragment != fragment or self.tracker.user_speaking:
-            return
-
-        self._fragment = None
-        LOGGER.info("[Voice] no more words came, answering: %r", fragment)
-        self._front_pending += 1
-        released = VoiceTurn(
-            transcript=fragment,
-            quiet_at=self._fragment_quiet_at,
-            final_at=time.perf_counter(),
-            may_hold=False,
-        )
-        self._latest_turn = released
-        await self.handle_turn(released)
-
     async def act_on(self, turn: VoiceTurn, reply: FrontReply, speech: SpeechBuffer | None = None) -> None:
         turn.committed = True
-        print(f"you   > {turn.transcript}", flush=True)
+        self.show_line("you", turn.transcript)
         self.notes.add("Caller", turn.transcript)
         turn.needs_browser = reply.needs_browser
         if reply.needs_browser:
@@ -558,14 +526,12 @@ class VoiceLoop:
         else:
             self._since_backend.append(f'the caller said "{turn.transcript}" and was told "{reply.speech}"')
 
-        print(f"agent > {reply.speech}", flush=True)
         self.set_step("speaking the front reply")
         spoken = await self.say(reply.speech, "front", speech, turn)
         if turn.superseded:
             # The caller went on before the reply started, and the newer turn
             # answers both, so this turn leaves no trace in the call notes
             self.forget_unanswered(turn, reply)
-            print(f"agent > {HELD_BACK_NOTE}", flush=True)
             LOGGER.info("[Voice] you were still talking, so the reply was not said: %r", reply.speech)
             self.set_step("idle")
             return
@@ -669,7 +635,6 @@ class VoiceLoop:
 
         self.notes.backend_task = None
         self.notes.backend_step = None
-        print(f"agent > {result.reply}", flush=True)
         spoken = await self.say(result.reply, "backend")
         self.notes.add("Agent", spoken.text)
         if not spoken.heard:
@@ -786,6 +751,7 @@ class VoiceLoop:
 
         try:
             self.set_step(f"speaking the {label} reply")
+            self.show_line("agent", text)
             playback = await self.speaker.play_stream(buffer.chunks(), label)
             await asyncio.wait({playback.pump}, timeout=REPLY_STREAM_TIMEOUT_SECONDS)
             audio_seconds = buffer.total_bytes / (self.sample_rate * 2)
@@ -799,14 +765,13 @@ class VoiceLoop:
             self._speech_lock.release()
 
         started_at = max(playback.started_at, buffer.first_audio_at or playback.started_at)
-        self.tracker.last_bot_line = text
         if not playback.interrupted:
             return Spoken(text=text, heard=True, started_at=started_at)
 
         played_seconds = max(0.0, (playback.stopped_at or started_at) - started_at)
         heard = heard_part(text, played_seconds, audio_seconds)
         LOGGER.info("[Voice] you cut in, heard: %r", heard)
-        sys.stdout.flush()
+        self.show_line("agent", f"{heard}{CUT_OFF_MARK}", cut_off=True)
         return Spoken(
             text=f"{heard}{CUT_OFF_MARK}",
             heard=False,
