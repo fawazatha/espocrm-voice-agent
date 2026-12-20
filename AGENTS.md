@@ -30,6 +30,7 @@ Python work needs only the second. Anything a person sees or reads needs all thr
 | Free tests, with no CRM and no paid models | `uv run pytest -m "not llm and not live"` |
 | Build the web page (from `web/`, after `pnpm install`) | `pnpm build` |
 | Serve the web page at http://localhost:8000 | `uv run uvicorn backend.server.app:app` |
+| Build the container that Railway runs | `docker build -t jot-local .` |
 | Type check and test the web code (from `web/`) | `pnpm typecheck && pnpm test` |
 | Whole calls through the page, keeping a picture of each screen | `WEB_SCREENSHOTS=some/folder uv run pytest tests/test_web_call.py` |
 

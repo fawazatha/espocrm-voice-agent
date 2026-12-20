@@ -1,8 +1,14 @@
 from pathlib import Path
 
+import os
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-LOGS_DIR = PROJECT_ROOT / "logs"
-SAMPLES_DIR = PROJECT_ROOT / "samples"
+
+# A hosted server forgets its files whenever it starts again, so there this
+# points at a disk that is kept
+DATA_DIR = Path(os.environ.get("DATA_DIR") or PROJECT_ROOT)
+LOGS_DIR = DATA_DIR / "logs"
+SAMPLES_DIR = DATA_DIR / "samples"
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api"
 

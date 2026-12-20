@@ -1,0 +1,10 @@
+# Only what the server needs goes in, and never a key or a recording
+*
+!backend
+!web
+!pyproject.toml
+!uv.lock
+web/node_modules
+web/dist
+**/__pycache__
+**/.env*
