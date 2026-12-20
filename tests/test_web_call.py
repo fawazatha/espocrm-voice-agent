@@ -4,9 +4,9 @@ from pathlib import Path
 from playwright.async_api import Page
 from playwright.async_api import async_playwright
 
-from src.config.constants import PROJECT_ROOT
-from src.config.constants import SAMPLES_DIR
-from src.server.constants import WEB_DIST_DIR
+from backend.config.constants import PROJECT_ROOT
+from backend.config.constants import SAMPLES_DIR
+from backend.server.constants import WEB_DIST_DIR
 
 import asyncio
 import base64
@@ -97,7 +97,7 @@ async def server_url():
         sys.executable,
         "-m",
         "uvicorn",
-        "src.server.app:app",
+        "backend.server.app:app",
         "--port",
         str(port),
         cwd=PROJECT_ROOT,

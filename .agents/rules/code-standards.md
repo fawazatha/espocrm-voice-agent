@@ -1,6 +1,6 @@
 # Code Standards: Jot
 
-This document defines the coding conventions for frontend TypeScript (`web/`) and Python (`src/`, `tests/`).
+This document defines the coding conventions for frontend TypeScript (`web/`) and Python (`backend/`, `tests/`).
 
 ---
 
@@ -85,18 +85,22 @@ web/                          # React, TypeScript, Tailwind, no Vite
 │   ├── shared/               # Pure logic: event types, card state, brand name
 │   └── main.tsx              # Thin entrypoint
 └── tests/                    # Unit tests for src/shared/, run by Node itself
-src/                          # Python
+backend/                      # Python
 ├── cli.py                    # Runs a call from the terminal
 ├── server/                   # FastAPI: serves the page and one call at a time
-├── voice/                    # Speech in and out, turns, interruptions
-├── agent/                    # The two models, prompts, and one file per tool
+├── voice/                    # One call: turns, interruptions, when to speak
+│   ├── hearing/              # The caller's voice to text
+│   └── speaking/             # Text to the agent's voice
+├── agent/                    # talker.py answers the caller, crm_worker.py works the CRM
+│   ├── prompts/              # One per model
+│   └── tools/                # One file per tool
 ├── espocrm/                  # The only code that knows the CRM's pages
 └── config/                   # Model names, paths and keys
 ```
 
 * **UI copy lives in a `copy.ts` file** inside each feature folder rather than scattering raw strings across JSX.
 * **Pure rules live in `web/src/shared/`.** How server events turn into pencil, ink and saved is a plain function there, never inside a component.
-* **The terminal and the web page share one call.** Only the microphone, the speaker and the place events go may differ. `src/voice/call.py` builds it for both. Never copy the voice loop for the server.
+* **The terminal and the web page share one call.** Only the microphone, the speaker and the place events go may differ. `backend/voice/call.py` builds it for both. Never copy the voice loop for the server.
 
 ---
 
@@ -354,11 +358,11 @@ Log per stage, the way `sectors_sg_my_data_updater` does (`institutional_flow/cl
 
 ## Other importants 
 
-If any kind of code can be shared for multiple project directory put it in utils under src so each project pipeline can just import it and DOCSTRING is not always needed if you think is not helpful
+If any kind of code can be shared for multiple project directory put it in utils under backend so each project pipeline can just import it and DOCSTRING is not always needed if you think is not helpful
 
 ## This project
 
-- Tool inputs and outputs are Pydantic models, one file per tool in `src/agent/tools/`. The models describe the fields, so prompts hold no output examples.
-- Selectors and page behavior stay in `src/espocrm/`.
+- Tool inputs and outputs are Pydantic models, one file per tool in `backend/agent/tools/`. The models describe the fields, so prompts hold no output examples.
+- Selectors and page behavior stay in `backend/espocrm/`.
 - A tool reports what it read back from the page, never what it meant to do.
 - A bug found in a real call gets a test in `tests/`. A check that will be used again belongs there too, not in a scratch folder.

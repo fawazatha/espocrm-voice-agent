@@ -1,17 +1,17 @@
 from types import SimpleNamespace
 
-from src.agent.backend import BackendAgent
-from src.agent.state import AgentState
-from src.agent.state import Confirmation
-from src.agent.tools.context import ToolContext
-from src.agent.tools.save_contact import save_blocked_because
+from backend.agent.crm_worker import CrmWorker
+from backend.agent.state import AgentState
+from backend.agent.state import Confirmation
+from backend.agent.tools.context import ToolContext
+from backend.agent.tools.save_contact import save_blocked_because
 
 import pytest
 
 pytestmark = pytest.mark.asyncio
 
 
-class TalkingAgent(BackendAgent):
+class TalkingAgent(CrmWorker):
     """
     Answers every turn with words only, in place of the paid model
     """

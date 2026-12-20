@@ -1,10 +1,10 @@
-from src.agent.backend import BackendAgent
-from src.agent.backend import make_client
-from src.agent.state import AgentState
-from src.agent.tools.context import ToolContext
-from src.espocrm.contact_form import CREATE_CONTACT_LINE
-from src.espocrm.contact_form import read_form
-from src.espocrm.session import EspoSession
+from backend.agent.crm_worker import CrmWorker
+from backend.agent.crm_worker import make_client
+from backend.agent.state import AgentState
+from backend.agent.tools.context import ToolContext
+from backend.espocrm.contact_form import CREATE_CONTACT_LINE
+from backend.espocrm.contact_form import read_form
+from backend.espocrm.session import EspoSession
 from tests.names import unique_last_name
 from tests.test_stopping import Caller
 
@@ -36,8 +36,8 @@ async def client():
     await anthropic_client.close()
 
 
-def new_agent(client, session) -> BackendAgent:
-    return BackendAgent(
+def new_agent(client, session) -> CrmWorker:
+    return CrmWorker(
         client,
         ToolContext(
             session=session,
@@ -46,7 +46,7 @@ def new_agent(client, session) -> BackendAgent:
     )
 
 
-async def say(agent: BackendAgent, text: str) -> str:
+async def say(agent: CrmWorker, text: str) -> str:
     turn = await agent.run_turn(text)
     LOGGER.info("you: %s | agent: %s", text, turn.reply)
     return turn.reply

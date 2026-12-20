@@ -1,4 +1,4 @@
-from src.voice.spoken_text import spoken_form
+from backend.voice.speaking.spoken_text import spoken_form
 
 import pytest
 

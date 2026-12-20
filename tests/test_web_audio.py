@@ -1,7 +1,7 @@
-from src.server.events import SpeechStopEvent
-from src.server.outbox import Outbox
-from src.server.web_audio import WebMic
-from src.server.web_audio import WebSpeaker
+from backend.server.events import SpeechStopEvent
+from backend.server.outbox import Outbox
+from backend.server.web_audio import WebMic
+from backend.server.web_audio import WebSpeaker
 
 import asyncio
 import pytest
@@ -32,7 +32,7 @@ async def odd_pieces():
 async def test_a_sample_split_over_two_pieces_is_put_back_together():
     socket = FakeSocket()
     outbox = Outbox(socket)
-    playback = await WebSpeaker(outbox).play_stream(odd_pieces(), "front")
+    playback = await WebSpeaker(outbox).play_stream(odd_pieces(), "talker")
     await playback.pump
     await outbox.flush()
     speech = [
@@ -46,7 +46,7 @@ async def test_a_sample_split_over_two_pieces_is_put_back_together():
 
 async def test_a_clip_ends_when_the_page_says_it_was_played():
     speaker = WebSpeaker(Outbox(FakeSocket()))
-    playback = await speaker.play(bytes(48000), "front")
+    playback = await speaker.play(bytes(48000), "talker")
     speaker.clip_played(playback.clip + 1)
     assert speaker.is_playing()
     speaker.clip_played(playback.clip)
@@ -56,7 +56,7 @@ async def test_a_clip_ends_when_the_page_says_it_was_played():
 
 async def test_a_clip_ends_on_its_own_when_the_page_never_reports():
     speaker = WebSpeaker(Outbox(FakeSocket()))
-    playback = await speaker.play(bytes(4800), "front")
+    playback = await speaker.play(bytes(4800), "talker")
     await asyncio.wait_for(playback.finished(), timeout=2)
     assert not playback.interrupted
 
@@ -65,7 +65,7 @@ async def test_cutting_in_drops_the_speech_still_waiting_to_be_sent():
     socket = FakeSocket()
     outbox = Outbox(socket)
     speaker = WebSpeaker(outbox)
-    playback = await speaker.play(bytes(48000), "front")
+    playback = await speaker.play(bytes(48000), "talker")
     await playback.pump
     assert await speaker.stop()
     await outbox.flush()

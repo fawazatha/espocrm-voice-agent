@@ -1,8 +1,8 @@
-from src.agent.state import AgentState
-from src.espocrm.models import CONTACT_FIELDS
-from src.espocrm.models import FormState
-from src.espocrm.models import SavedRecord
-from src.server.card import make_card
+from backend.agent.state import AgentState
+from backend.espocrm.models import CONTACT_FIELDS
+from backend.espocrm.models import FormState
+from backend.espocrm.models import SavedRecord
+from backend.server.card import make_card
 
 
 def form_showing(**values: str) -> FormState:

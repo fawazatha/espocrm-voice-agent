@@ -1,4 +1,4 @@
-// The CRM window the server opens, in src/server/constants.py.
+// The CRM window the server opens, in backend/server/constants.py.
 export const CRM_WINDOW = { width: 1360, height: 1120 };
 
 const SMALLEST_WIDTH = 400;

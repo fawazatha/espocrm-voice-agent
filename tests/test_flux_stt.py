@@ -1,4 +1,4 @@
-from src.voice.flux_stt import make_stt
+from backend.voice.hearing.flux_stt import make_stt
 
 import pytest
 

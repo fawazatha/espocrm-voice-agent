@@ -2,8 +2,8 @@ from functools import partial
 
 from httpx import ConnectError
 
-from src.voice import speech_buffer
-from src.voice.speech_buffer import SpeechBuffer
+from backend.voice.speaking import speech_buffer
+from backend.voice.speaking.speech_buffer import SpeechBuffer
 
 import asyncio
 import pytest

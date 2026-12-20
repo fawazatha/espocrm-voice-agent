@@ -1,10 +1,10 @@
-from src.agent.state import AgentState
-from src.agent.tools.context import ToolContext
-from src.agent.tools.registry import run_tool
-from src.espocrm.contact_form import CREATE_CONTACT_LINE
-from src.espocrm.contact_form import GUIDE_LINES
-from src.espocrm.contact_form import read_form
-from src.espocrm.session import EspoSession
+from backend.agent.state import AgentState
+from backend.agent.tools.context import ToolContext
+from backend.agent.tools.registry import run_tool
+from backend.espocrm.contact_form import CREATE_CONTACT_LINE
+from backend.espocrm.contact_form import GUIDE_LINES
+from backend.espocrm.contact_form import read_form
+from backend.espocrm.session import EspoSession
 from tests.names import unique_last_name
 from tests.test_tools import empty_fields
 

@@ -1,13 +1,13 @@
-from src.espocrm.contact_form import GUIDE_LINES
-from src.espocrm.contact_form import discard_open_form
-from src.espocrm.contact_form import fill_fields
-from src.espocrm.contact_form import find_accounts
-from src.espocrm.contact_form import open_new_contact_form
-from src.espocrm.contact_form import read_form
-from src.espocrm.contact_form import resolve_duplicate
-from src.espocrm.contact_form import save
-from src.espocrm.contact_form import select_account
-from src.espocrm.session import EspoSession
+from backend.espocrm.contact_form import discard_open_form
+from backend.espocrm.contact_form import fill_fields
+from backend.espocrm.contact_form import find_accounts
+from backend.espocrm.contact_form import GUIDE_LINES
+from backend.espocrm.contact_form import open_new_contact_form
+from backend.espocrm.contact_form import read_form
+from backend.espocrm.contact_form import resolve_duplicate
+from backend.espocrm.contact_form import save
+from backend.espocrm.contact_form import select_account
+from backend.espocrm.session import EspoSession
 from tests.names import unique_last_name
 
 import pytest

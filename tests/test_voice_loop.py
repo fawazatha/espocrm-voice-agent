@@ -1,14 +1,14 @@
 from types import SimpleNamespace
 
-from src.agent.backend import TurnResult
-from src.agent.frontend import FrontReply
-from src.agent.tools.registry import TOOLS
-from src.voice.constants import SAVED_UNHEARD_NOTE
-from src.voice.constants import STEP_NAMES
-from src.voice.speech_buffer import SpeechBuffer
-from src.voice.voice_loop import BackendJob
-from src.voice.voice_loop import FrontAnswer
-from src.voice.voice_loop import VoiceLoop
+from backend.agent.crm_worker import TurnResult
+from backend.agent.talker import TalkerReply
+from backend.agent.tools.registry import TOOLS
+from backend.voice.constants import SAVED_UNHEARD_NOTE
+from backend.voice.constants import STEP_NAMES
+from backend.voice.speaking.speech_buffer import SpeechBuffer
+from backend.voice.voice_loop import CrmJob
+from backend.voice.voice_loop import TalkerAnswer
+from backend.voice.voice_loop import VoiceLoop
 
 import asyncio
 import pytest
@@ -74,17 +74,17 @@ class FakeSpeaker:
         return await self.play(b"", label)
 
 
-class FakeFrontLoop(VoiceLoop):
+class FakeTalkerLoop(VoiceLoop):
     """
-    The real turn handling with the front model's answer made up, so these
+    The real turn handling with the talker's answer made up, so these
     run without a microphone, a speaker or any paid call
     """
     browser_words: list[str] = []
 
-    async def answer(self, words: str) -> FrontAnswer:
+    async def answer(self, words: str) -> TalkerAnswer:
         await asyncio.sleep(0.3)
-        return FrontAnswer(
-            reply=FrontReply(
+        return TalkerAnswer(
+            reply=TalkerReply(
                 needs_browser=words in self.browser_words,
                 speech=f"answer to: {words}",
             ),
@@ -100,12 +100,12 @@ def make_voice(
     browser_words: list[str] | None = None,
     line_seconds: float = 0.0,
     heard_seconds: float | None = None,
-) -> FakeFrontLoop:
+) -> FakeTalkerLoop:
     tracker = SimpleNamespace(
         user_speaking=False,
         mic=SimpleNamespace(last_speech_at=None),
     )
-    voice = FakeFrontLoop(
+    voice = FakeTalkerLoop(
         tracker,
         speaker=FakeSpeaker(line_seconds, heard_seconds),
         phrases={STEP_LINE: STEP_AUDIO},
@@ -117,7 +117,7 @@ def make_voice(
     return voice
 
 
-def answered(voice: FakeFrontLoop) -> list[str]:
+def answered(voice: FakeTalkerLoop) -> list[str]:
     return [
         turn.transcript
         for turn in voice.turns
@@ -206,7 +206,7 @@ async def test_step_line_heard_in_full_is_reported_as_said():
 
 async def test_step_line_cut_off_is_not_reported_as_said():
     """
-    The backend is told which steps the caller heard, so a line talked over
+    The CRM worker is told which steps the caller heard, so a line talked over
     after its first words must not count as one of them
     """
     voice = make_voice(heard_seconds=1.0)
@@ -224,7 +224,7 @@ async def test_step_line_is_skipped_while_the_caller_talks():
     assert voice.notes.transcript == []
 
 
-class FakeBackend:
+class FakeCrmWorker:
     """
     Browser work that goes on until the voice loop has a new request, as
     the real tools do between steps
@@ -254,30 +254,30 @@ class FakeBackend:
             if self.voice.has_new_request():
                 return TurnResult(reply="", stopped=True)
 
-        self.busy_with.append(self.voice.notes.backend_task)
+        self.busy_with.append(self.voice.notes.crm_task)
         return TurnResult(reply="done")
 
 
 async def test_new_request_stops_the_work_and_is_done_next():
     voice = make_voice(browser_words=["Add a contact.", "Go back to the home page."], line_seconds=0.5)
-    voice.backend = FakeBackend(voice)
+    voice.crm_worker = FakeCrmWorker(voice)
     working = asyncio.create_task(voice.work())
     try:
         voice.on_final("Add a contact.")
         await asyncio.sleep(1.2)
         started = time.perf_counter()
         voice.on_final("Go back to the home page.")
-        while len(voice.backend.texts) < 2:
+        while len(voice.crm_worker.texts) < 2:
             await asyncio.sleep(0.02)
 
-        # The front model's 0.3 s, then the next check between steps
+        # The talker's 0.3 s, then the next check between steps
         assert time.perf_counter() - started < 0.8
-        assert voice.backend.texts[1].endswith("Go back to the home page.")
-        assert "stopped" in voice.backend.texts[1]
+        assert voice.crm_worker.texts[1].endswith("Go back to the home page.")
+        assert "stopped" in voice.crm_worker.texts[1]
 
         await asyncio.sleep(2.5)
         # The quick replies are told what is being worked on throughout
-        assert voice.backend.busy_with == ["Go back to the home page."]
+        assert voice.crm_worker.busy_with == ["Go back to the home page."]
         assert not voice.busy
 
     finally:
@@ -291,18 +291,18 @@ async def test_save_the_caller_was_not_told_about_is_passed_on():
     the contact was already saved.
     """
     voice = make_voice(browser_words=["Yes.", "Wait, hold on."])
-    voice.backend = FakeBackend(voice)
-    voice.backend.saves = "Priya"
+    voice.crm_worker = FakeCrmWorker(voice)
+    voice.crm_worker.saves = "Priya"
     working = asyncio.create_task(voice.work())
     try:
         voice.on_final("Yes.")
         await asyncio.sleep(1.0)
         voice.on_final("Wait, hold on.")
-        while len(voice.backend.texts) < 2:
+        while len(voice.crm_worker.texts) < 2:
             await asyncio.sleep(0.02)
 
-        assert SAVED_UNHEARD_NOTE not in voice.backend.texts[0]
-        assert SAVED_UNHEARD_NOTE in voice.backend.texts[1]
+        assert SAVED_UNHEARD_NOTE not in voice.crm_worker.texts[0]
+        assert SAVED_UNHEARD_NOTE in voice.crm_worker.texts[1]
 
     finally:
         working.cancel()
@@ -310,12 +310,12 @@ async def test_save_the_caller_was_not_told_about_is_passed_on():
 
 async def test_save_report_cut_off_before_a_word_is_passed_on():
     voice = make_voice(heard_seconds=0.0)
-    voice.backend = FakeBackend(voice)
-    voice.backend.saves = "Priya"
-    await voice.run_job(BackendJob(words="Yes.", said="Saving it now."))
+    voice.crm_worker = FakeCrmWorker(voice)
+    voice.crm_worker.saves = "Priya"
+    await voice.run_job(CrmJob(words="Yes.", said="Saving it now."))
 
-    assert voice._backend_note is not None
-    assert SAVED_UNHEARD_NOTE in voice._backend_note
+    assert voice._crm_note is not None
+    assert SAVED_UNHEARD_NOTE in voice._crm_note
 
 
 async def test_click_holds_for_a_voice_not_yet_recognized():
@@ -347,7 +347,7 @@ async def test_constant_noise_does_not_block_the_click():
 
 async def test_question_during_the_work_does_not_stop_it():
     voice = make_voice(browser_words=["Add a contact."])
-    voice.backend = FakeBackend(voice)
+    voice.crm_worker = FakeCrmWorker(voice)
     working = asyncio.create_task(voice.work())
     try:
         voice.on_final("Add a contact.")
@@ -355,8 +355,8 @@ async def test_question_during_the_work_does_not_stop_it():
         voice.on_final("Is the email required?")
         await asyncio.sleep(3.0)
 
-        assert len(voice.backend.texts) == 1
-        assert voice.backend.busy_with == ["Add a contact."]
+        assert len(voice.crm_worker.texts) == 1
+        assert voice.crm_worker.busy_with == ["Add a contact."]
 
     finally:
         working.cancel()
@@ -406,7 +406,7 @@ async def test_step_line_gives_way_to_a_new_request():
 
 async def test_every_tool_has_a_step_name():
     """
-    Without one, the front model cannot say what is happening while that
+    Without one, the talker cannot say what is happening while that
     tool runs
     """
     assert set(STEP_NAMES) == set(TOOLS)

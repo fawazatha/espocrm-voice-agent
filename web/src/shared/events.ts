@@ -1,4 +1,4 @@
-// The server's side of these is src/server/events.py.
+// The server's side of these is backend/server/events.py.
 
 export interface CardLineData {
   name: string;

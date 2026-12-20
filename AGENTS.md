@@ -1,6 +1,6 @@
 # Jot: Engineering & Design Governance (`.agents/`)
 
-Jot is a voice agent that creates contacts in the EspoCRM demo while the caller watches. Python runs the call (Pipecat, Playwright, Claude through OpenRouter). The web page in `web/` is where people talk to it and see the CRM live. "Jot" is a working name.
+Jot is a voice agent that creates contacts in the EspoCRM demo while the caller watches. Python in `backend/` runs the call (Pipecat, Playwright, Claude through OpenRouter). The web page in `web/` is where people talk to it and see the CRM live. "Jot" is a working name.
 
 Before editing UI, adding features, or refactoring modules in this repository, read and follow every document under `.agents/`:
 
@@ -25,11 +25,11 @@ Python work needs only the second. Anything a person sees or reads needs all thr
 
 | Need | Command |
 | :--- | :--- |
-| Talk to it from the terminal | `uv run python -m src.cli` |
+| Talk to it from the terminal | `uv run python -m backend.cli` |
 | All Python tests (about 5 minutes, uses the live demo and paid models) | `uv run pytest tests` |
-| Tests that need no network | `uv run pytest tests/test_voice_loop.py tests/test_flux_stt.py tests/test_card.py tests/test_web_audio.py tests/test_confirmation.py` |
+| Free tests, with no CRM and no paid models | `uv run pytest -m "not llm and not live"` |
 | Build the web page (from `web/`, after `pnpm install`) | `pnpm build` |
-| Serve the web page at http://localhost:8000 | `uv run uvicorn src.server.app:app` |
+| Serve the web page at http://localhost:8000 | `uv run uvicorn backend.server.app:app` |
 | Type check and test the web code (from `web/`) | `pnpm typecheck && pnpm test` |
 | Whole calls through the page, keeping a picture of each screen | `WEB_SCREENSHOTS=some/folder uv run pytest tests/test_web_call.py` |
 
