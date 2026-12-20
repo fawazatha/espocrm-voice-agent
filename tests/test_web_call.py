@@ -319,7 +319,7 @@ async def test_what_the_reviewers_will_try(browser, server_url):
         await speak(page, "Her last name is spelled C H A N.")
         await until_idle(page, "Listening")
     await card_row(page, "Last name").get_by_text("Chan").wait_for(timeout=30000)
-    assert "On form" in await card_row(page, "Last name").inner_text(), await said(page)
+    await card_row(page, "Last name").get_by_text("On form").wait_for(timeout=10000)
 
     await speak(page, "That's everything, please save it.")
     await until_idle(page, "Listening")

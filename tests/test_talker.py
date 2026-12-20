@@ -1,5 +1,6 @@
 from backend.agent.crm_worker import make_client
 from backend.agent.state import AgentState
+from backend.agent.state import Confirmation
 from backend.agent.talker import CallNotes
 from backend.agent.talker import render_notes
 from backend.agent.talker import Talker
@@ -130,18 +131,21 @@ WORDS_DURING_WORK = [
     ("Stop, stop.", True),
     ("Actually, go back.", True),
     ("Thank you.", False),
-    ("Is the email required?", False),
-    ("What are you doing now?", False),
+    # A question about the details must never be talked over by the save
+    ("Wait, is that the right email?", True),
+    ("Hold on, did I say Torres or Torrez?", True),
 ]
 
 
 @pytest.mark.parametrize(("words", "stops_the_work"), WORDS_DURING_WORK)
 async def test_only_a_new_request_stops_running_work(talker: Talker, words: str, stops_the_work: bool):
     state = AgentState()
-    state.draft.values.update({"first_name": "Mia", "last_name": "Torres"})
+    state.draft.values.update({"first_name": "Mia", "last_name": "Torres", "email": "mia@example.com"})
+    state.confirmation = Confirmation(draft=state.draft, user_turn=1)
+    state.user_turn = 2
     notes = CallNotes(
         transcript=[
-            "Agent: Just to confirm: Mia Torres. Should I save it?",
+            "Agent: Just to confirm: Mia Torres, email mia at example dot com. Should I save it?",
             "Caller: Yes, save it.",
             "Agent: Great, saving that now.",
         ],
@@ -150,6 +154,57 @@ async def test_only_a_new_request_stops_running_work(talker: Talker, words: str,
     )
     reply, _ = await talker.respond(words, render_notes(notes, state))
     assert reply.needs_browser == stops_the_work, reply.speech
+
+
+# The same, while the form is being opened, where nothing can go wrong. A
+# recorded call stopped for the first one and had to be asked to start again.
+WORDS_WHILE_OPENING = [
+    ("Wait, what are you doing right now?", False),
+    ("Hold on, what's that list on the screen?", False),
+    ("Wait, do I need her last name for this?", False),
+    ("Wait. Stop.", True),
+    ("Hang on a second.", True),
+    ("Wait, go back to the home page.", True),
+]
+
+
+@pytest.mark.parametrize(("words", "stops_the_work"), WORDS_WHILE_OPENING)
+async def test_a_question_does_not_stop_the_form_from_opening(talker: Talker, words: str, stops_the_work: bool):
+    notes = CallNotes(
+        transcript=[
+            "Agent: Hi, I can help you create a contact in EspoCRM. What would you like to do?",
+            "Caller: Can you show me how to create a contact?",
+            "Agent: Sure, let's do it. I'll walk you through it on screen.",
+            "Agent: I'll open Contacts from the menu... (cut off)",
+        ],
+        crm_task="Can you show me how to create a contact?",
+        crm_step="opening the new contact form",
+    )
+    reply, _ = await talker.respond(words, render_notes(notes, AgentState()))
+    assert reply.needs_browser == stops_the_work, reply.speech
+
+
+async def test_wait_after_the_click_is_told_it_is_too_late(talker: Talker):
+    """
+    In a recorded call the save had been clicked, and the caller was told
+    "Sure, I'll hold off"
+    """
+    state = AgentState()
+    state.draft.values.update({"first_name": "Mia", "last_name": "Torres"})
+    notes = CallNotes(
+        transcript=[
+            "Agent: Just to confirm: Mia Torres. Should I save it?",
+            "Caller: Yes.",
+            "Agent: Perfect, saving... (cut off)",
+        ],
+        crm_task="Yes.",
+        crm_step="saving the contact",
+        save_clicked=True,
+    )
+    reply, _ = await talker.respond("Wait, hold on.", render_notes(notes, state))
+    speech = reply.speech.lower()
+    assert "sav" in speech, reply.speech
+    assert not any(promise in speech for promise in ["hold off", "i'll hold", "i'll wait", "i'll stop", "i've stopped"]), reply.speech
 
 
 async def test_wait_while_nothing_runs_stays_with_the_talker(talker: Talker):

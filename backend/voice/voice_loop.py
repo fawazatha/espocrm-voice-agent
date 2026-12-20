@@ -36,7 +36,9 @@ from backend.voice.constants import STUCK_WARNING_SECONDS
 from backend.voice.constants import WATCH_INTERVAL_SECONDS
 from backend.voice.constants import WHOLE_SENTENCE_NOTE
 from backend.voice.hearing.live_turns import LiveTurnTracker
+from backend.voice.hearing.transcripts import continued
 from backend.voice.hearing.transcripts import normalized
+from backend.voice.hearing.transcripts import with_spelled_words
 from backend.voice.speaking.elevenlabs import stream_speech
 from backend.voice.speaking.phrases import OPENING_LINE
 from backend.voice.speaking.progress_lines import progress_phrase
@@ -98,6 +100,14 @@ class VoiceTurn:
     heard: bool = False
     played_seconds: float = 0.0
 
+    @property
+    def words(self) -> str:
+        """
+        What the models and the page are given. The transcript itself stays as
+        it was heard, because a name being spelled may go on in the next turn.
+        """
+        return with_spelled_words(self.transcript)
+
     def ms_after_quiet(self, moment: float | None) -> float | None:
         if moment is None:
             return None
@@ -115,29 +125,13 @@ class CrmJob:
 @dataclass
 class TalkerAnswer:
     """
-    The talker's reply with its speech already being fetched. The voice
-    takes about 0.2 s to its first audio, and fetching starts as soon as the reply
-    exists, often before the caller's turn has formally ended.
+    The talker's reply, often worked out before the caller's turn has
+    formally ended. Its speech is fetched only once the turn has, because
+    more than a quarter of the characters paid for on a recorded call were
+    in replies the caller talked past.
     """
     reply: TalkerReply
     seconds: float
-    speech: SpeechBuffer
-
-    def discard(self) -> None:
-        self.speech.cancel()
-
-
-def discard_answer(task: asyncio.Task) -> None:
-    """
-    An answer that will not be used. A finished one has its speech request
-    cancelled, so no stream keeps running for words nobody will hear.
-    """
-    if not task.done():
-        task.cancel()
-        return
-
-    if not task.cancelled() and task.exception() is None:
-        task.result().discard()
 
 
 @dataclass
@@ -273,6 +267,7 @@ class VoiceLoop:
                 LOGGER.warning("[Voice] stuck %.0fs on step: %s", stuck_for, self.step)
 
     def notes_text(self) -> str:
+        self.notes.save_clicked = self.crm_worker.context.session.save_clicked
         return render_notes(self.notes, self.crm_worker.context.state)
 
     def on_early(self, transcript: str) -> None:
@@ -294,7 +289,7 @@ class VoiceLoop:
     def discard_speculative(self, keep: asyncio.Task | None = None) -> None:
         for task in self._speculative.values():
             if task is not keep:
-                discard_answer(task)
+                task.cancel()
 
         self._speculative.clear()
 
@@ -407,9 +402,8 @@ class VoiceLoop:
         )
 
     async def answer(self, words: str) -> TalkerAnswer:
-        reply, seconds = await self.talker.respond(words, self.notes_text())
-        speech = self.speech_for(reply.speech)
-        return TalkerAnswer(reply=reply, seconds=seconds, speech=speech)
+        reply, seconds = await self.talker.respond(with_spelled_words(words), self.notes_text())
+        return TalkerAnswer(reply=reply, seconds=seconds)
 
     async def on_typed(self, text: str) -> None:
         """
@@ -427,13 +421,13 @@ class VoiceLoop:
             # ("... first.") came before any reply went out. One answer to the
             # whole sentence makes sense, two answers to its halves do not.
             previous.superseded = True
-            transcript = f"{previous.transcript} {transcript}"
+            transcript = continued(previous.transcript, transcript)
             LOGGER.info("[Voice] joined with your previous words, which had no reply yet: %r", transcript)
 
         elif previous is not None and self.cut_in_early(previous):
             # The agent started answering at a thinking pause and the caller
             # went on, the way a person stops and says "sorry, go on"
-            transcript = f"{previous.transcript} {transcript}"
+            transcript = continued(previous.transcript, transcript)
             self.notes.transcript.append(WHOLE_SENTENCE_NOTE)
             LOGGER.info("[Voice] you went on right after the agent started, answering the whole sentence: %r", transcript)
 
@@ -501,33 +495,36 @@ class VoiceLoop:
         turn.talker_seconds = answer.seconds
         if turn.superseded:
             # Its words are part of a newer turn, which gets the answer
-            answer.discard()
             return
 
         LOGGER.info("[Voice] talker reply %s", "reused from the early signal" if reused else "made on the final words")
-        await self.act_on(turn, answer.reply, answer.speech)
+        await self.act_on(turn, answer.reply)
 
-    async def act_on(self, turn: VoiceTurn, reply: TalkerReply, speech: SpeechBuffer | None = None) -> None:
+    async def act_on(self, turn: VoiceTurn, reply: TalkerReply) -> None:
         turn.committed = True
-        self.show_line("you", turn.transcript)
-        self.notes.add("Caller", turn.transcript)
+        self.show_line("you", turn.words)
+        self.notes.add("Caller", turn.words)
+        if self.questions_the_save(turn) and not reply.needs_browser:
+            LOGGER.info("[Voice] you asked something before the click on Save, so it waits for a new yes")
+            reply.needs_browser = True
+
         turn.needs_browser = reply.needs_browser
         if reply.needs_browser:
             # Queued before speaking, so the browser work starts at once
-            self.notes.crm_task = turn.transcript
+            self.notes.crm_task = turn.words
             self._jobs.put_nowait(
                 CrmJob(
-                    words=turn.transcript,
+                    words=turn.words,
                     said=reply.speech,
                     notes=self.take_since_report(),
                 )
             )
 
         else:
-            self._since_report.append(f'the caller said "{turn.transcript}" and was told "{reply.speech}"')
+            self._since_report.append(f'the caller said "{turn.words}" and was told "{reply.speech}"')
 
         self.set_step("speaking the talker's reply")
-        spoken = await self.say(reply.speech, "talker", speech, turn)
+        spoken = await self.say(reply.speech, "talker", turn)
         if turn.superseded:
             # The caller went on before the reply started, and the newer turn
             # answers both, so this turn leaves no trace in the call notes
@@ -551,14 +548,28 @@ class VoiceLoop:
             "all" if turn.heard else "cut off",
         )
 
+    def questions_the_save(self, turn: VoiceTurn) -> bool:
+        """
+        A save cannot be undone, so a question asked between the yes and the
+        click always stops it. Asking for one more yes costs little, and the
+        talker has let "Wait, is that the right email?" go by.
+        """
+        context = self.crm_worker.context
+        return (
+            "?" in turn.words
+            and self.notes.crm_task is not None
+            and context.state.read_back_answered()
+            and not context.session.save_clicked
+        )
+
     def forget_unanswered(self, turn: VoiceTurn, reply: TalkerReply) -> None:
-        caller_line = f"Caller: {turn.transcript}"
+        caller_line = f"Caller: {turn.words}"
         if caller_line in self.notes.transcript:
             self.notes.transcript.reverse()
             self.notes.transcript.remove(caller_line)
             self.notes.transcript.reverse()
 
-        event = f'the caller said "{turn.transcript}" and was told "{reply.speech}"'
+        event = f'the caller said "{turn.words}" and was told "{reply.speech}"'
         if event in self._since_report:
             self._since_report.remove(event)
 
@@ -626,9 +637,11 @@ class VoiceLoop:
             self.mark_read_back_unheard()
             return
 
-        await self.wait_until_clear()
+        # Newer words end the wait at once, because they make the report out of date
+        while not self.clear_for_report() and self._jobs.empty():
+            await asyncio.sleep(WATCH_INTERVAL_SECONDS)
+
         if not self._jobs.empty():
-            # Newer words are queued, so this report is out of date before it is heard
             self._crm_note = f"{NOT_HEARD_NOTE}{saved_note}"
             self.mark_read_back_unheard()
             return
@@ -732,12 +745,9 @@ class VoiceLoop:
         self,
         text: str,
         label: str,
-        buffer: SpeechBuffer | None = None,
         turn: VoiceTurn | None = None,
     ) -> Spoken:
-        if buffer is None:
-            buffer = self.speech_for(text)
-
+        buffer = self.speech_for(text)
         self.set_step(f"waiting to speak the {label} reply")
         await self.take_turn_to_speak(label)
         if turn is not None:

@@ -8,8 +8,10 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
 
+from backend.agent.plain_words import plain_words
 from backend.agent.state import AgentState
 from backend.config.constants import TALKER_MODEL
+from backend.espocrm.models import SavedRecord
 
 import logging
 import re
@@ -78,7 +80,7 @@ class TalkerReply(BaseModel):
             "True when the caller's words give your colleague something to do right now: a request "
             "to go to a page, to start a contact or to be shown how to create one, a value to put on the contact, a "
             "change, a removal, a company to link, a request to save, a request to throw the "
-            "contact away, or, while the colleague is busy, a request to stop or wait. Always true for a request to save, even "
+            "contact away, or, while the colleague is busy, a request to stop or wait, but not a question about the work. Always true for a request to save, even "
             "when something still seems open, because the colleague checks the contact before "
             "saving and asks about it. False when a field is only named without its value, such "
             "as \"what about the birthday\" or \"can you add a phone\": ask for the value "
@@ -115,6 +117,8 @@ class CallNotes:
     transcript: list[str] = field(default_factory=list)
     crm_task: str | None = None
     crm_step: str | None = None
+    # Save has been clicked and its result is not known yet
+    save_clicked: bool = False
 
     def add(self, speaker: str, text: str) -> None:
         self.transcript.append(f"{speaker}: {text}")
@@ -130,6 +134,15 @@ def describe_contact(state: AgentState) -> str:
         parts.append(f"company {state.draft.account}")
 
     return ", ".join(parts) if parts else "nothing yet"
+
+
+def describe_record(record: SavedRecord) -> str:
+    details = [
+        f"{name} {value}"
+        for name, value in record.values.items()
+        if value and name != "name"
+    ]
+    return f"{record.values['name']} ({', '.join(details) if details else 'nothing but the name'})"
 
 
 def recent_openings(notes: CallNotes) -> list[str]:
@@ -167,9 +180,21 @@ def render_notes(notes: CallNotes, state: AgentState) -> str:
     else:
         lines.append("Your colleague is free.")
 
+    if notes.save_clicked:
+        lines.append(
+            "Save has already been clicked, so this save can no longer be stopped. If the caller wants to wait "
+            "or change something, tell them it is already saving and that you can correct it right after."
+        )
+
+    elif notes.crm_task and state.read_back_answered():
+        lines.append(
+            "The contact is about to be saved, which cannot be undone, but it can still be stopped. Any question or "
+            "doubt about it is a request to stop: set needs_browser, and do not say it is saving or saved."
+        )
+
     if state.saved_records:
-        saved = ", ".join(
-            record.values["name"]
+        saved = "; ".join(
+            describe_record(record)
             for record in state.saved_records
         )
         lines.append(f"Saved on this call: {saved}.")
@@ -221,9 +246,9 @@ class Talker:
             if block.type == "tool_use"
         )
         reply = TalkerReply.model_validate(tool_use.input)
-        speech = trimmed(reply.speech)
+        speech = plain_words(trimmed(reply.speech))
         if speech != reply.speech:
-            LOGGER.info("[Talker] reply too long, trimmed from: %s", reply.speech)
+            LOGGER.info("[Talker] reply tidied from: %s", reply.speech)
             reply.speech = speech
 
         seconds = time.perf_counter() - started

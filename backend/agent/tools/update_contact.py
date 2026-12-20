@@ -5,11 +5,20 @@ from pydantic import Field
 from backend.agent.tools.context import StrictInput
 from backend.agent.tools.context import ToolContext
 from backend.agent.tools.context import ToolSpec
+from backend.agent.tools.email_spelling import email_spelling_question
 from backend.agent.tools.form_report import FormReport
 from backend.agent.tools.form_report import report_form
 from backend.agent.tools.open_form import ensure_form
 from backend.espocrm.contact_form import fill_fields
 from backend.espocrm.models import DATE_FORMAT
+
+
+# The question about the email's spelling is asked when one of these changes
+SPELLING_FIELDS = {"first_name", "last_name", "email"}
+
+
+class UpdateReport(FormReport):
+    ask_caller: str = ""
 
 
 class ContactFieldsInput(StrictInput):
@@ -39,7 +48,7 @@ def form_value(value: str | date) -> str:
     return value.strip()
 
 
-async def update_contact(context: ToolContext, fields: ContactFieldsInput) -> FormReport:
+async def update_contact(context: ToolContext, fields: ContactFieldsInput) -> UpdateReport:
     changes = {
         name: form_value(value)
         for name, value in fields.model_dump().items()
@@ -50,7 +59,15 @@ async def update_contact(context: ToolContext, fields: ContactFieldsInput) -> Fo
     if changes and not restored:
         await fill_fields(context.session, changes)
 
-    return await report_form(context)
+    report = await report_form(context)
+    question = ""
+    if SPELLING_FIELDS & changes.keys():
+        question = email_spelling_question(context.state.draft.values)
+
+    return UpdateReport(
+        **report.model_dump(),
+        ask_caller=question,
+    )
 
 
 UPDATE_CONTACT = ToolSpec(

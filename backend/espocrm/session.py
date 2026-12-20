@@ -33,6 +33,9 @@ HIGHLIGHT_CLASS = "cedric-highlight"
 HUMAN_CURSOR_SECONDS = 0.35
 HUMAN_TYPING_DELAY_MS = 45
 HUMAN_FIELD_PAUSE_SECONDS = 0.12
+# The cursor rests on Save this long before the click. In a recorded call
+# "wait" came half a second after the click, too late to stop it.
+HUMAN_SAVE_PAUSE_SECONDS = 1.0
 
 # Machine pace, for tests that only check the result
 FAST_CURSOR_SECONDS = 0.0
@@ -121,6 +124,10 @@ class EspoSession:
         self.cursor_seconds = HUMAN_CURSOR_SECONDS if human_pace else FAST_CURSOR_SECONDS
         self.typing_delay_ms = HUMAN_TYPING_DELAY_MS
         self.field_pause_seconds = HUMAN_FIELD_PAUSE_SECONDS if human_pace else 0.0
+        self.save_pause_seconds = HUMAN_SAVE_PAUSE_SECONDS if human_pace else 0.0
+        # True from the click on Save until its result is known. The save can
+        # no longer be stopped then, and the caller must not be told it was.
+        self.save_clicked = False
         self._playwright: Playwright | None = None
         self._browser: Browser | None = None
         self.page: Page | None = None

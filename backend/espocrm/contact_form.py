@@ -56,6 +56,10 @@ EDIT_LOADED_SCRIPT = """
 
 # Save can end three ways, and EspoCRM shows each one differently, so the
 # page itself is polled until one of them is visible
+# The demo usually answers a save within a second, and once took more than
+# ten. Giving up then leaves the caller not knowing whether it was saved.
+SAVE_TIMEOUT_MS = 30_000
+
 SAVE_RESULT_SCRIPT = """
 () => {
     if (location.hash.includes('/view/')) return 'saved';
@@ -330,25 +334,36 @@ async def read_duplicates(session: EspoSession) -> list[DuplicateMatch]:
 
 
 async def wait_for_save_result(session: EspoSession) -> str:
-    handle = await session.page.wait_for_function(SAVE_RESULT_SCRIPT)
+    handle = await session.page.wait_for_function(SAVE_RESULT_SCRIPT, timeout=SAVE_TIMEOUT_MS)
     return await handle.json_value()
 
 
 async def click_to_save(session: EspoSession, button: Locator) -> None:
     """
-    A save cannot be taken back, so the caller is checked after the cursor
-    has arrived, as the last thing before the click. Words that are still
-    not understood by then count as a stop.
+    A save cannot be taken back, so the cursor rests on the button for a
+    moment and the caller is checked as the last thing before the click.
+    Words that are still not understood by then count as a stop.
     """
     await session.highlight(button)
+    await asyncio.sleep(session.save_pause_seconds)
     if not await session.hold_for_caller():
         raise StoppedByCaller
 
+    LOGGER.info("[Save] clicking Save")
+    session.save_clicked = True
     await button.click()
 
 
 async def save(session: EspoSession) -> SaveOutcome:
-    await click_to_save(session, session.page.locator(SAVE_BUTTON))
+    try:
+        await click_to_save(session, session.page.locator(SAVE_BUTTON))
+        return await read_save_outcome(session)
+
+    finally:
+        session.save_clicked = False
+
+
+async def read_save_outcome(session: EspoSession) -> SaveOutcome:
     status = await wait_for_save_result(session)
     if status == "saved":
         record = await read_record(session)
@@ -372,23 +387,25 @@ async def resolve_duplicate(session: EspoSession, create_anyway: bool) -> SaveOu
     """
     button_name = "save" if create_anyway else "cancel"
     button = session.page.locator(f'{OPEN_DIALOG} button[data-name="{button_name}"]')
-    if create_anyway:
-        await click_to_save(session, button)
-
-    else:
+    if not create_anyway:
         await session.highlight(button)
         await button.click()
         await session.page.wait_for_selector(OPEN_DIALOG, state="detached")
         LOGGER.info("[Save] duplicate dialog dismissed, nothing saved")
         return SaveOutcome(status="cancelled")
 
-    status = await wait_for_save_result(session)
-    if status != "saved":
-        return SaveOutcome(status=status, errors=await read_errors(session))
+    try:
+        await click_to_save(session, button)
+        status = await wait_for_save_result(session)
+        if status != "saved":
+            return SaveOutcome(status=status, errors=await read_errors(session))
 
-    record = await read_record(session)
-    LOGGER.info("[Save] saved despite possible duplicate: %s", record.url)
-    return SaveOutcome(status="saved", record=record)
+        record = await read_record(session)
+        LOGGER.info("[Save] saved despite possible duplicate: %s", record.url)
+        return SaveOutcome(status="saved", record=record)
+
+    finally:
+        session.save_clicked = False
 
 
 # Last name is required, so a saved record always has a name. An empty one
@@ -400,7 +417,7 @@ RECORD_READY_SCRIPT = """
 
 
 async def read_record(session: EspoSession) -> SavedRecord:
-    await session.page.wait_for_function(RECORD_READY_SCRIPT)
+    await session.page.wait_for_function(RECORD_READY_SCRIPT, timeout=SAVE_TIMEOUT_MS)
     url = session.page.url
     fields = await session.page.evaluate(RECORD_SCRIPT)
     # The view writes "None" for some empty fields and leaves others out,

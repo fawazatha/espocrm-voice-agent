@@ -1,6 +1,9 @@
 from types import SimpleNamespace
 
 from backend.agent.crm_worker import TurnResult
+from backend.agent.state import AgentState
+from backend.agent.state import Confirmation
+from backend.agent.state import ContactDraft
 from backend.agent.talker import TalkerReply
 from backend.agent.tools.registry import TOOLS
 from backend.voice.constants import SAVED_UNHEARD_NOTE
@@ -89,10 +92,10 @@ class FakeTalkerLoop(VoiceLoop):
                 speech=f"answer to: {words}",
             ),
             seconds=0.3,
-            speech=SpeechBuffer(no_audio),
         )
 
     def speech_for(self, text: str) -> SpeechBuffer:
+        self.fetched.append(text)
         return SpeechBuffer(no_audio)
 
 
@@ -114,6 +117,8 @@ def make_voice(
         sample_rate=SAMPLE_RATE,
     )
     voice.browser_words = browser_words or []
+    voice.fetched = []
+    voice.crm_worker = FakeCrmWorker(voice)
     return voice
 
 
@@ -236,11 +241,8 @@ class FakeCrmWorker:
         self.busy_with: list[str | None] = []
         self.saves: str | None = None
         self.context = SimpleNamespace(
-            state=SimpleNamespace(
-                confirmation=None,
-                user_turn=1,
-                saved_records=[],
-            )
+            state=AgentState(user_turn=1),
+            session=SimpleNamespace(save_clicked=False),
         )
 
     async def run_turn(self, text: str) -> TurnResult:
@@ -284,6 +286,31 @@ async def test_new_request_stops_the_work_and_is_done_next():
         working.cancel()
 
 
+async def test_new_request_does_not_wait_behind_an_old_report():
+    """
+    In a simulated call a correction sat for ten seconds, because the report
+    on the work before it was still waiting for a quiet moment
+    """
+    voice = make_voice(browser_words=["Add a contact.", "Go back to the home page."], line_seconds=2.0)
+    working = asyncio.create_task(voice.work())
+    try:
+        voice.on_final("Add a contact.")
+        await asyncio.sleep(2.0)
+        # The work ends at 2.3 s, while the caller is talking
+        voice.tracker.user_speaking = True
+        await asyncio.sleep(0.5)
+        voice.tracker.user_speaking = False
+        voice.on_final("Go back to the home page.")
+        # The quick reply is out after 0.3 s and goes on playing for two more
+        await asyncio.sleep(0.8)
+
+        assert len(voice.crm_worker.texts) == 2
+        assert voice.crm_worker.texts[1].endswith("Go back to the home page.")
+
+    finally:
+        working.cancel()
+
+
 async def test_save_the_caller_was_not_told_about_is_passed_on():
     """
     In a simulated call "wait, hold on" came just after the click. The
@@ -316,6 +343,36 @@ async def test_save_report_cut_off_before_a_word_is_passed_on():
 
     assert voice._crm_note is not None
     assert SAVED_UNHEARD_NOTE in voice._crm_note
+
+
+async def test_a_spelled_name_reaches_the_browser_as_one_word():
+    """
+    Spelled with a pause, which Flux hears as two turns
+    """
+    voice = make_voice(browser_words=["It's spelled w o l k o w."])
+    voice.on_final("It's spelled w o l.")
+    voice.on_final("k o w.")
+    await asyncio.sleep(0.8)
+
+    job = voice._jobs.get_nowait()
+    assert job.words == "It's spelled Wolkow."
+    assert voice.notes.transcript[0] == "Caller: It's spelled Wolkow."
+
+
+async def test_speech_is_fetched_only_for_a_reply_that_is_used():
+    """
+    Every fetched reply costs voice credits, heard or not
+    """
+    voice = make_voice()
+    voice.on_early("Can you")
+    await asyncio.sleep(0.5)
+    voice.on_early("Can you help me?")
+    await asyncio.sleep(0.5)
+    assert voice.fetched == []
+
+    voice.on_final("Can you help me?")
+    await asyncio.sleep(0.2)
+    assert voice.fetched == ["answer to: Can you help me?"]
 
 
 async def test_click_holds_for_a_voice_not_yet_recognized():
@@ -360,6 +417,31 @@ async def test_question_during_the_work_does_not_stop_it():
 
     finally:
         working.cancel()
+
+
+@pytest.mark.parametrize(
+    ("words", "read_back_turn", "save_clicked", "stops"),
+    [
+        ("Wait, is that the right email?", 1, False, True),
+        # Not a question, so the talker's own decision stands
+        ("Thank you.", 1, False, False),
+        # Too late to stop, so the talker's honest answer is enough
+        ("Wait, is that the right email?", 1, True, False),
+        # The read-back is still being made, and nothing is about to be saved
+        ("Is the email required?", 2, False, False),
+    ],
+)
+async def test_question_before_the_click_stops_the_save(words: str, read_back_turn: int, save_clicked: bool, stops: bool):
+    voice = make_voice()
+    context = voice.crm_worker.context
+    context.state.user_turn = 2
+    context.state.confirmation = Confirmation(draft=ContactDraft(), user_turn=read_back_turn)
+    context.session.save_clicked = save_clicked
+    voice.notes.crm_task = "Yes."
+    voice.on_final(words)
+    await asyncio.sleep(0.6)
+
+    assert voice.has_new_request() == stops
 
 
 async def test_click_holds_until_the_caller_is_understood():

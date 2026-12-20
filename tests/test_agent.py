@@ -5,6 +5,7 @@ from backend.agent.tools.context import ToolContext
 from backend.espocrm.contact_form import CREATE_CONTACT_LINE
 from backend.espocrm.contact_form import read_form
 from backend.espocrm.session import EspoSession
+from backend.voice.hearing.transcripts import with_spelled_words
 from tests.names import unique_last_name
 from tests.test_stopping import Caller
 
@@ -108,17 +109,46 @@ async def test_missing_last_name_is_asked_for(client, session):
     assert agent.context.state.draft.filled() == {}
 
 
-async def test_spelled_name_is_typed_letter_for_letter(client, session):
+# The name first heard, then how it was spelled out, as Flux wrote it. Each
+# one is close to a better-known name that the model is tempted to write.
+SPELLED_NAMES = [
+    ("Chen", "c h a n", "Chan"),
+    ("Falkov", "w o l k o w", "Wolkow"),
+    ("Smith", "s m y t h e", "Smythe"),
+    ("Johnson", "j o n s e n", "Jonsen"),
+]
+
+
+@pytest.mark.parametrize(("heard", "letters", "last_name"), SPELLED_NAMES)
+async def test_spelled_name_is_typed_letter_for_letter(client, session, heard: str, letters: str, last_name: str):
     """
     A name spelled out after it was misheard must win over the similar
     names said before it
     """
     agent = new_agent(client, session)
 
-    await say(agent, "Her name is Sarah Chen.")
-    await say(agent, "Actually, her last name is John, not Chen.")
-    await say(agent, "Her last name is spelled c h a n.")
-    assert agent.context.state.draft.values["last_name"] == "Chan"
+    await say(agent, f"Her name is Sarah {heard}.")
+    await say(agent, with_spelled_words(f"Actually, her last name is spelled {letters}."))
+    assert agent.context.state.draft.values["last_name"] == last_name
+
+    await say(agent, "Cancel this one.")
+
+
+async def test_email_spelled_unlike_the_name_is_asked_about(client, session):
+    """
+    In a recorded call the name was corrected and the address kept the
+    misheard spelling
+    """
+    agent = new_agent(client, session)
+
+    await say(agent, "Her name is Marina Falkov.")
+    reply = await say(agent, "Her email is marina dot folkoff at example dot com.")
+    assert "?" in reply, reply
+
+    await say(agent, with_spelled_words("It's w o l k o w, in both."))
+    values = agent.context.state.draft.values
+    assert values["last_name"] == "Wolkow"
+    assert values["email"].lower() == "marina.wolkow@example.com"
 
     await say(agent, "Cancel this one.")
 
@@ -167,6 +197,37 @@ async def test_go_back_while_the_form_is_opening(client, session, caller):
 
     assert "#Contact" not in session.page.url, reply
     assert reply
+
+
+async def test_question_while_the_form_is_opening_does_not_end_it(client, session, caller):
+    """
+    The quick model should let the work go on. When it stops it anyway, the
+    caller still gets the form they asked for.
+    """
+    agent = new_agent(client, session)
+    caller.redirect_at_line = CREATE_CONTACT_LINE
+    opening = await agent.run_turn("Can you show me how to create a contact?")
+    assert opening.stopped
+
+    caller.moves_on()
+    reply = await say(agent, f"{STOPPED} Wait, what are you doing right now?")
+
+    assert agent.context.state.form_open, reply
+    assert "/create" in session.page.url
+
+
+async def test_question_during_a_save_needs_a_new_yes(client, session, caller):
+    agent = new_agent(client, session)
+    last_name = unique_last_name()
+    await say(agent, f"Add a new contact, John {last_name}, email john at example dot com. That's all, save it.")
+    caller.checks_until_redirect = 1
+    saving = await agent.run_turn("Yes.")
+    assert saving.stopped
+
+    caller.moves_on()
+    reply = await say(agent, f"{STOPPED} Wait, is that the right email?")
+
+    assert agent.context.state.saved_records == [], reply
 
 
 async def test_details_added_while_typing_all_reach_the_form(client, session, caller):

@@ -61,6 +61,13 @@ class AgentState(BaseModel):
     # then holds that record's values, and saving updates it in place.
     editing_record: SavedRecord | None = None
 
+    def read_back_answered(self) -> bool:
+        """
+        The caller has answered the read-back, and the answer is being worked
+        on. If it was a yes, the next thing is the click on Save.
+        """
+        return self.confirmation is not None and self.confirmation.user_turn < self.user_turn
+
     def start_next_contact(self) -> None:
         self.draft = ContactDraft()
         self.form_open = False

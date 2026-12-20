@@ -5,6 +5,7 @@ from backend.espocrm.contact_form import CREATE_CONTACT_LINE
 from backend.espocrm.contact_form import GUIDE_LINES
 from backend.espocrm.contact_form import read_form
 from backend.espocrm.session import EspoSession
+from backend.espocrm.session import HUMAN_SAVE_PAUSE_SECONDS
 from tests.names import unique_last_name
 from tests.test_tools import empty_fields
 
@@ -176,6 +177,58 @@ async def test_caller_who_starts_talking_as_the_cursor_moves_stops_the_save(cont
 
     assert saved.stopped
     assert context.state.saved_records == []
+
+
+async def test_wait_half_a_second_later_still_stops_the_save(context: ToolContext, caller: Caller):
+    """
+    In a recorded call "wait" came 0.4 s after the cursor reached Save, and
+    the click had gone. The cursor now rests there for a second.
+    """
+    await ready_to_save(context)
+    context.session.save_pause_seconds = HUMAN_SAVE_PAUSE_SECONDS
+    try:
+        saving = asyncio.create_task(run_tool(context, "save_contact", {}))
+        await asyncio.sleep(0.5)
+        assert not context.session.save_clicked
+        caller.redirected = True
+        saved = await saving
+
+    finally:
+        context.session.save_pause_seconds = 0.0
+
+    assert saved.stopped
+    assert context.state.saved_records == []
+    assert not context.session.save_clicked
+
+
+async def test_a_clicked_save_is_known_until_its_result(context: ToolContext, caller: Caller):
+    await ready_to_save(context)
+    saving = asyncio.create_task(run_tool(context, "save_contact", {}))
+    seen = False
+    while not saving.done():
+        seen = seen or context.session.save_clicked
+        await asyncio.sleep(0.01)
+
+    assert seen
+    assert not context.session.save_clicked
+    assert len(context.state.saved_records) == 1
+
+
+async def answer_late(route) -> None:
+    await asyncio.sleep(11)
+    await route.continue_()
+
+
+async def test_a_slow_save_is_waited_for(context: ToolContext, caller: Caller):
+    await ready_to_save(context)
+    await context.session.page.route("**/api/v1/Contact", answer_late)
+    try:
+        saved = await run_tool(context, "save_contact", {})
+
+    finally:
+        await context.session.page.unroute("**/api/v1/Contact")
+
+    assert '"status":"saved"' in saved.result, saved.result
 
 
 async def test_save_goes_ahead_when_nothing_new_is_asked(context: ToolContext, caller: Caller):

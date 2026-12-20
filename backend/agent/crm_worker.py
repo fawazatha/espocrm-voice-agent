@@ -6,6 +6,7 @@ from anthropic import AsyncAnthropic
 from pydantic import BaseModel
 from pydantic import Field
 
+from backend.agent.plain_words import plain_words
 from backend.agent.tools.context import ToolContext
 from backend.agent.tools.registry import run_tool
 from backend.agent.tools.registry import tool_definitions
@@ -138,7 +139,7 @@ class CrmWorker:
         not count as the answer, so "yes, yes please" still saves.
         """
         state = self.context.state
-        if state.confirmation is not None and state.confirmation.user_turn < state.user_turn:
+        if state.read_back_answered():
             state.confirmation = None
             LOGGER.info("[Agent] the last read-back was not followed by a save, so it no longer counts")
 
@@ -177,7 +178,7 @@ class CrmWorker:
                 break
 
             if response.stop_reason != "tool_use":
-                result.reply = spoken_text(response.content)
+                result.reply = plain_words(spoken_text(response.content))
                 break
 
             planned = spoken_text(response.content)
@@ -233,4 +234,7 @@ class CrmWorker:
             len(result.tool_runs),
             result.seconds,
         )
+        if result.reply:
+            LOGGER.info("[Agent] reply: %s", result.reply)
+
         return result
