@@ -1,7 +1,7 @@
 [project]
-name = "cedric"
+name = "espocrm-voice-agent"
 version = "0.1.0"
-description = "Add your description here"
+description = "Voice agent that creates EspoCRM contacts in a real browser while you watch, interrupt and correct it"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
