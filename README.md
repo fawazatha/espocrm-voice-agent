@@ -4,6 +4,8 @@ Talk to it, and it creates a contact in [EspoCRM's public demo](https://demo.us.
 
 The agent is called Jot on the page.
 
+**Try it:** https://espocrm-voice-agent-production.up.railway.app (it needs a microphone, or you can type)
+
 ## What to try
 
 1. Ask "Can you show me how to create a contact?" and watch it go through the steps.
@@ -74,21 +76,41 @@ your voice ─► Deepgram Flux ─► talker (Haiku 5.5) ─► ElevenLabs ─�
 | No separate model to judge whether you have finished | I built one and removed it. In 23 of the 32 times it made the agent wait, the caller had already finished. |
 | A one second pause before the save click | In a recorded call, "wait" came just after the click. A second is cheap next to a save nobody wanted. |
 
-**Speed.** In a recorded call with 22 replies, the first words came a median of 1.7 seconds after the caller stopped talking. About 0.4 s of that is noticing the end of the turn, 1.15 s is the model and 0.2 s is the voice.
+**Speed.** On the live site, the first words came a median of 0.9 seconds after the caller stopped talking, over a call with 9 replies. From my own computer in an earlier call it was 1.7 seconds. The live server runs in the US.
 
-## Mistakes it made, and what caused them
+## Problems found in testing, and how I fixed them
+
+Most of these came from talking to it. Each call writes a log, which is how I found the causes.
+
+**Listening and talking**
 
 | What happened | Cause | Fix |
 |---|---|---|
-| "W O L K O W" was saved as Volkow | Speech recognition was right. The model wrote a spelling it knew better. | Code joins the letters into one word before the model sees them. |
-| It said "Sure, I'll hold off" while the contact was being saved | The talker did not know the save button had already been clicked. | It is told, and says the save can no longer be stopped. |
+| It went silent after being interrupted and never spoke again | The audio player ignored the stop signal if no sound had arrived yet, and every later reply waited behind it. | The player is ended by force after 0.3 s. |
+| An answer was ready but held back for eight seconds | The speech recognition I was trying then made up a "Huh." in the silence, so the agent thought the caller was still talking. | I went back to Deepgram, where I have not seen this happen. It can also be told not to keep the audio. |
+| A correction took ten seconds to reach the form | The CRM worker was waiting for a quiet moment to give a report that was already out of date. | New words end that wait at once. |
+
+**Understanding**
+
+| What happened | Cause | Fix |
+|---|---|---|
+| "W O L K O W" was saved as Volkow | It was heard correctly, but the model wrote a more familiar spelling. | Code joins the letters into one word before the model sees them. |
 | "Wait, what are you doing?" cancelled the work | "Wait" was treated as a request to stop. | A question lets the work go on, except just before a save, where it always stops it. |
-| A correction took ten seconds to reach the form | The worker was waiting for a quiet moment to give a report that was already out of date. | New words end that wait at once. |
+| It said "Sure, I'll take us back" and then "I can't" | The talker promised something the CRM worker had no tool for. | The worker can now open any main page, and an unfinished contact is kept. |
+
+**Saving**
+
+| What happened | Cause | Fix |
+|---|---|---|
+| It said "Sure, I'll hold off" while the contact was being saved | The talker did not know the save button had already been clicked. | It is told, and says the save can no longer be stopped. |
+| It kept asking for another "yes" | Answering during the closing question counted as not having heard the details. | An early yes counts once every detail has been read out. |
+| Changing the email after a duplicate warning took 26 seconds | EspoCRM's warning blocks every click on the form behind it. | The warning is closed first, then the change is made. |
 
 ## Where it falls short
 
 - It only creates contacts and corrects those saved on the same call. It can show other pages but not change anything there.
 - Unusual names are often misheard the first time. Spelling them out usually fixes it.
+- It sometimes hears "contact" as "content", even though the speech service is told to expect the word.
 - It handles one call at a time, for ten minutes at most.
 - It speaks and understands English only.
 - The demo is shared and sometimes slow. Opening the form takes around ten seconds, partly because each step is explained aloud.
